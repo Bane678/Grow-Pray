@@ -1,0 +1,101 @@
+{
+  "hashtags": ["muslim", "salah", "deen"],
+  "posts": [
+    {
+      "id": "p01",
+      "format": "garden-reveal",
+      "hook": "POV: every prayer you pray on time plants a tree",
+      "accent": "orange",
+      "slides": [
+        {"type": "shot", "image": "Growth.jpg", "focus": 0.42,
+         "text": "POV: every prayer you pray on time *plants a tree*"},
+        {"type": "shot", "image": "Day.png", "focus": 0.42,
+         "text": "Keep showing up and the garden *spreads*"},
+        {"type": "shot", "image": "Growth-2.jpg", "focus": 0.42,
+         "text": "Until one day it looks like *this*"},
+        {"type": "shot", "image": "Hero.jpg", "focus": 0.45,
+         "text": "The sky follows your day, *Fajr* to Isha", "accent": "peri"},
+        {"type": "cta", "sub": "Pray on time. Watch it grow."}
+      ],
+      "caption": "Every salah you pray on time grows your garden. Which prayer is the hardest one for you to keep? 🌱",
+      "hashtags": ["prayertracker", "fajr"]
+    },
+    {
+      "id": "p02",
+      "format": "listicle",
+      "hook": "5 things that help you stop missing Fajr",
+      "accent": "gold",
+      "slides": [
+        {"type": "text", "sky": "dawn",
+         "text": "5 things that help you stop *missing Fajr*",
+         "sub": "Number 3 is the one nobody tells you"},
+        {"type": "text", "sky": "night", "text": "1. Sleep *earlier*",
+         "sub": "Pray Isha, then put the phone down. Fajr is won the night before."},
+        {"type": "text", "sky": "night", "text": "2. Alarm *across the room*",
+         "sub": "If you have to stand up to turn it off, you're already halfway there."},
+        {"type": "text", "sky": "night", "text": "3. Make your *intention* before you sleep",
+         "sub": "Ask Allah to wake you for Fajr. Mean it."},
+        {"type": "text", "sky": "dawn", "text": "4. Sleep in *wudu*",
+         "sub": "Waking up already clean makes the first step easy."},
+        {"type": "shot", "image": "IMG_4767.png", "layout": "card", "sky": "night",
+         "text": "5. *Track it*, so you can see your streak", "size": 80},
+        {"type": "cta", "text": "Grow Pray", "sub": "We built it to make number 5 easy"}
+      ],
+      "caption": "Fajr is the hardest prayer for most of us. Save this for tonight 🌙 Which one helps you most?",
+      "hashtags": ["fajr", "islamicreminders"]
+    },
+    {
+      "id": "p03",
+      "format": "verified-reminder",
+      "hook": "Read this if your heart feels restless",
+      "accent": "peri",
+      "slides": [
+        {"type": "text", "sky": "night", "text": "Read this if your heart feels *restless*"},
+        {"type": "quote", "ref": "r_13_28"},
+        {"type": "text", "sky": "night", "text": "Rest isn't found by *doing more*",
+         "sub": "It's found in remembrance. Five times a day is a good place to start."},
+        {"type": "cta", "text": "Grow Pray", "sub": "A gentle way to keep your five prayers"}
+      ],
+      "caption": "Qur'an 13:28. Share this with someone who needs it today 🤍",
+      "hashtags": ["quran", "islamicreminders"]
+    },
+    {
+      "id": "p04",
+      "format": "relatable",
+      "hook": "Prayers that hit different when you pray them on time",
+      "accent": "orange",
+      "slides": [
+        {"type": "text", "image": "Night.png", "focus": 0.45,
+         "text": "Prayers that hit different when you pray them *on time*"},
+        {"type": "text", "image": "Hero.jpg", "focus": 0.45, "text": "*Fajr*",
+         "sub": "when the whole house is asleep and it's just you and Allah", "accent": "peri"},
+        {"type": "text", "image": "Day.png", "focus": 0.45, "text": "*Asr*",
+         "sub": "right in the middle of a day that's falling apart", "accent": "gold"},
+        {"type": "text", "image": "Growth-2.jpg", "focus": 0.45, "text": "*Maghrib*",
+         "sub": "as the sun goes down and the day finally slows"},
+        {"type": "text", "image": "IMG_4764.png", "focus": 0.45, "text": "*Isha*",
+         "sub": "when you could've just gone to bed, but didn't", "accent": "sage"},
+        {"type": "cta", "sub": "Pray on time. Watch it grow."}
+      ],
+      "caption": "Which one hits different for you? 👇",
+      "hashtags": ["salah", "muslimreminder"]
+    },
+    {
+      "id": "p05",
+      "format": "app-demo",
+      "hook": "I found an app that grows a garden every time you pray",
+      "accent": "green",
+      "slides": [
+        {"type": "shot", "image": "IMG_4766.png", "layout": "card",
+         "text": "An app that grows a *garden* every time you pray"},
+        {"type": "shot", "image": "IMG_4767.png", "layout": "card",
+         "text": "Tap each prayer as you *pray it*"},
+        {"type": "shot", "image": "IMG_4770.png", "layout": "card",
+         "text": "Stay consistent and it *keeps growing*"},
+        {"type": "cta", "sub": "Prayer times, Qibla, Qur'an, dhikr and your garden, in one app"}
+      ],
+      "caption": "Built to make salah the best part of your day 🌳 Search Grow Pray on the App Store.",
+      "hashtags": ["prayertracker", "muslimapp"]
+    }
+  ]
+}

@@ -49,3 +49,6 @@ yarn-error.*
 assets/Background/
 assets/Garden Assets/Icons/Daytime_Test.png
 assets/Garden Assets/Icons/Nightime_Test.png
+
+# rendered social content (re-render from marketing/batches)
+marketing/out/
