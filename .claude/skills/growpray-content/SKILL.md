@@ -110,6 +110,8 @@ All 1206×2622. "clean" means no app UI on top, good for `bleed`.
   full UI (countdown ring, prayer bar, tabs) as a garden grows from bare to
   full. Use `layout: "card"`. 4766/4767/4770 are day, 4768/4769 night.
 - `IMG_4642.png`, `IMG_4645.png`: full UI, zoomed-in close-up of tiles and a sapling.
+- `Paywall.jpg` (1290×2796): the live premium paywall. Reference only, for what
+  premium includes. Never put it in a post: it shows prices.
 
 ## 7. Batch file
 
