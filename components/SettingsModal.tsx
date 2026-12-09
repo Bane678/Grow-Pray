@@ -86,6 +86,8 @@ const SUPPORT_EMAIL = 'support@growpray.com';
 // http://growpray.com, downgrading the connection on the way.
 const PRIVACY_URL = 'https://growpray.com/privacy-policy.html';
 const TERMS_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+// Opens the App Store straight on the "Write a Review" sheet.
+const RATE_URL = 'https://apps.apple.com/app/id6762623534?action=write-review';
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
@@ -406,6 +408,8 @@ export const SettingsModal = memo(function SettingsModal({
         <PageLinkRow icon="shield-lock-outline" label="Privacy Policy" onPress={() => handleOpenLink(PRIVACY_URL)} />
         <View style={s.groupDivider} />
         <PageLinkRow icon="file-document-outline" label="Terms of Service" onPress={() => handleOpenLink(TERMS_URL)} />
+        <View style={s.groupDivider} />
+        <PageLinkRow icon="star-outline" label="Rate Grow Pray" onPress={() => handleOpenLink(RATE_URL)} />
         <View style={s.groupDivider} />
         <PageLinkRow icon="email-outline" label="Contact Support" onPress={handleContact} />
         <View style={s.groupDivider} />

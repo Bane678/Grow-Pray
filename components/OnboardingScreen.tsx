@@ -24,6 +24,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { PREMIUM_PLANS, FREE_LIMITS, PREMIUM_LIMITS, type LocalizedPrices } from '../hooks/usePremium';
 import { usePrayerTimes, Timings } from '../hooks/usePrayerTimes';
+import { track } from '../hooks/analytics';
+import { type ReviewMoment } from '../lib/reviewPrompt';
 import { FONTS } from '../theme/typography';
 import { GardenGrowthPreview } from './GardenGrowthPreview';
 import { GardenScaleShowcase } from './GardenScaleShowcase';
@@ -85,6 +87,7 @@ type OnboardingScreenProps = {
   onPurchaseMonthly?: () => Promise<boolean>;
   onPurchaseYearly?: () => Promise<boolean>;
   onRestore?: () => Promise<boolean>;
+  onHappyMoment?: (moment: ReviewMoment) => void;
   /**
    * Store prices in the user's own currency. Optional so the component can be
    * rendered standalone; falls back to the USD constants in PREMIUM_PLANS.
@@ -524,7 +527,7 @@ function lastBegunPrayerOf(timings: Timings): PrayerName {
 }
 
 
-export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly, onPurchaseYearly, onRestore, prices: pricesProp }: OnboardingScreenProps) {
+export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly, onPurchaseYearly, onRestore, onHappyMoment, prices: pricesProp }: OnboardingScreenProps) {
   // USD constants are the last resort - used only if the store lookup hasn't
   // landed yet or the component is rendered without the prop.
   const prices: LocalizedPrices = pricesProp ?? {
@@ -556,6 +559,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   const [niyyahCommitted, setNiyyahCommitted] = useState(false);
   const [firstPrayerAnswer, setFirstPrayerAnswer] = useState<'yes' | 'no' | null>(null);
   const answerRevealing = useRef(false);
+  const onboardingReviewAsked = useRef(false);
 
   const dynamicSteps = STEPS;
 
@@ -577,6 +581,22 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   const liveTimings: Timings | null = locGranted ? prayerLive.timings : null;
 
   const currentStep = dynamicSteps[step];
+
+  // Anonymous onboarding funnel tracking (screen index + kind only; never quiz answers or PII).
+  const isInsightShowing = Boolean(insightCard);
+  const currentStepKind = currentStep?.kind ?? 'unknown';
+  useEffect(() => {
+    track('onboarding_step_viewed', {
+      step_index: step,
+      step_kind: currentStepKind,
+      is_insight: isInsightShowing,
+    });
+    if (!isInsightShowing && currentStepKind === 'paywall') {
+      track('paywall_viewed', { source: 'onboarding' });
+    } else if (!isInsightShowing && currentStepKind === 'freeWarning') {
+      track('paywall_viewed', { source: 'onboarding_second_ask' });
+    }
+  }, [step, currentStepKind, isInsightShowing]);
 
   // Run the highlighter sweep on arrival at the reflections card. Declared
   // before the early return below so hook order stays stable across steps.
@@ -780,10 +800,11 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
     return true;
   }, [currentStep, multiSelections, name, selectedMadhab, singleSelections]);
 
-  const finishOnboarding = async () => {
+  const finishOnboarding = async (startedTrial = false) => {
     // Nothing on the garden side needs the madhab before this point, and
     // onboarding's own prayer preview already reads selectedMadhab directly.
     if (selectedMadhab) onMadhabChange?.(selectedMadhab);
+    track('onboarding_completed', { started_trial: startedTrial });
     await AsyncStorage.setItem(ONBOARDING_KEY, 'true');
     onComplete();
   };
@@ -795,7 +816,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
       const ok = selectedPlan === 'yearly'
         ? await onPurchaseYearly?.()
         : await onPurchaseMonthly?.();
-      if (ok) await finishOnboarding();
+      if (ok) await finishOnboarding(true);
     } catch (_) {
       // purchase failed - stay on page so user can retry or go free
     } finally {
@@ -811,7 +832,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
     setRestoring(true);
     try {
       const ok = await onRestore?.();
-      if (ok) await finishOnboarding();
+      if (ok) await finishOnboarding(true);
     } catch (_) {
       // Nothing to restore, or the store was unreachable - stay put.
     } finally {
@@ -944,6 +965,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
       granted = false;
     }
     await AsyncStorage.setItem('@GrowPray:locationPrompted', 'true');
+    track('permission_result', { permission: 'location', granted });
     if (granted) {
       // Don't advance - this card morphs into the "Your times are live"
       // payoff state, and the user continues from there.
@@ -967,6 +989,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
       granted = false;
     }
     await AsyncStorage.setItem('@GrowPray:notificationsPrompted', 'true');
+    track('permission_result', { permission: 'notifications', granted });
     if (granted) {
       setNotifDenied(false);
       goNext();
@@ -1409,6 +1432,10 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
                 await AsyncStorage.setItem(FIRST_PRAYER_KEY, recent);
               } catch {}
               revealAnswer('yes');
+              if (!onboardingReviewAsked.current) {
+                onboardingReviewAsked.current = true;
+                onHappyMoment?.('onboarding-first-prayer');
+              }
             }}
             style={styles.primaryButton}
           >
@@ -1485,7 +1512,10 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
               is a straight vertical read. */}
           <View style={nstyles.planStack}>
             <TouchableOpacity
-              onPress={() => setSelectedPlan('yearly')}
+              onPress={() => {
+                setSelectedPlan('yearly');
+                track('paywall_plan_selected', { plan: 'yearly', source: 'onboarding' });
+              }}
               style={[nstyles.planRow, selectedPlan === 'yearly' && nstyles.planRowActive]}
               activeOpacity={0.8}
             >
@@ -1524,7 +1554,10 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
             </TouchableOpacity>
 
             <TouchableOpacity
-              onPress={() => setSelectedPlan('monthly')}
+              onPress={() => {
+                setSelectedPlan('monthly');
+                track('paywall_plan_selected', { plan: 'monthly', source: 'onboarding' });
+              }}
               style={[nstyles.planRow, selectedPlan === 'monthly' && nstyles.planRowActive]}
               activeOpacity={0.8}
             >
@@ -1554,7 +1587,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           >
             <MaterialCommunityIcons name="lock-open-outline" size={17} color="#1a0f00" style={{ marginRight: 6 }} />
             <Text style={styles.premiumButtonText}>
-              {purchasing ? 'Processing…' : 'Continue'}
+              {purchasing ? 'Processing…' : `Start ${trialDays}-Day Free Trial`}
             </Text>
           </TouchableOpacity>
           <Text style={nstyles.trialNoteTight}>
@@ -1630,14 +1663,14 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           >
             <MaterialCommunityIcons name="star-four-points" size={17} color="#1a0f00" style={{ marginRight: 6 }} />
             <Text style={styles.premiumButtonText}>
-              {purchasing ? 'Processing…' : 'Continue'}
+              {purchasing ? 'Processing…' : `Start ${trialDays}-Day Free Trial`}
             </Text>
           </TouchableOpacity>
           <Text style={nstyles.trialNoteTight}>
             then {selectedPlan === 'yearly' ? `${prices.yearly}/year` : `${prices.monthly}/month`} · cancel anytime
           </Text>
 
-          <TouchableOpacity onPress={finishOnboarding} style={nstyles.ghostButtonTight}>
+          <TouchableOpacity onPress={() => finishOnboarding(false)} style={nstyles.ghostButtonTight}>
             <Text style={nstyles.ghostButtonText}>No thanks, keep the free garden</Text>
           </TouchableOpacity>
 

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Platform } from 'react-native';
 import Purchases from 'react-native-purchases';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { track } from './analytics';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -129,8 +131,12 @@ export function usePremium(): PremiumState {
 
   // Configure RevenueCat SDK and check existing entitlement on mount
   useEffect(() => {
+    track('app_opened');
     try {
       Purchases.configure({ apiKey: REVENUECAT_API_KEY_IOS });
+      if (Platform.OS === 'ios') {
+        Purchases.enableAdServicesAttributionTokenCollection().catch(() => {});
+      }
       Purchases.getCustomerInfo().then((info) => {
         const active = info.entitlements.active[ENTITLEMENT_ID];
         if (active) {
@@ -201,15 +207,22 @@ export function usePremium(): PremiumState {
 
   // Purchase a specific package by identifier
   const purchasePackage = useCallback(async (productId: string): Promise<boolean> => {
+    track('purchase_started', { product_id: productId });
     try {
       const offerings = await Purchases.getOfferings();
       const current = offerings.current;
-      if (!current) return false;
+      if (!current) {
+        track('purchase_failed', { product_id: productId, reason: 'no_offering' });
+        return false;
+      }
 
       const pkg = current.availablePackages.find(
         p => p.product.identifier === productId
       );
-      if (!pkg) return false;
+      if (!pkg) {
+        track('purchase_failed', { product_id: productId, reason: 'no_package' });
+        return false;
+      }
 
       const { customerInfo } = await Purchases.purchasePackage(pkg);
       const active = customerInfo.entitlements.active[ENTITLEMENT_ID];
@@ -217,12 +230,19 @@ export function usePremium(): PremiumState {
         setIsPremium(true);
         setExpirationDate(active.expirationDate ?? null);
         setPlanId(active.productIdentifier);
+        track('purchase_succeeded', { product_id: active.productIdentifier });
         return true;
       }
+      track('purchase_failed', { product_id: productId, reason: 'no_entitlement' });
       return false;
     } catch (e: any) {
       // User cancelled - not a real error
-      if (e?.code !== '1') console.error('Purchase failed:', e);
+      if (e?.userCancelled || e?.code === '1') {
+        track('purchase_cancelled', { product_id: productId });
+      } else {
+        track('purchase_failed', { product_id: productId, code: String(e?.code ?? 'unknown') });
+        console.error('Purchase failed:', e);
+      }
       return false;
     }
   }, []);

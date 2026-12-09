@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { PREMIUM_PLANS, FREE_LIMITS, PREMIUM_LIMITS, type LocalizedPrices } from '../hooks/usePremium';
+import { track } from '../hooks/analytics';
 import { FONTS } from '../theme/typography';
 
 const ICON_SPARKLE = require('../assets/Garden Assets/Icons/Icon_Sparkle.png');
@@ -160,6 +161,12 @@ export function PaywallModal({
   const [restoring, setRestoring] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (visible) {
+      track('paywall_viewed', { source: triggerReason });
+    }
+  }, [visible, triggerReason]);
 
   const message = TRIGGER_MESSAGES[triggerReason] || TRIGGER_MESSAGES.general;
 
@@ -373,7 +380,10 @@ export function PaywallModal({
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
           {/* Yearly plan */}
           <TouchableOpacity
-            onPress={() => setSelectedPlan('yearly')}
+            onPress={() => {
+              setSelectedPlan('yearly');
+              track('paywall_plan_selected', { plan: 'yearly', source: triggerReason });
+            }}
             style={{
               flex: 1,
               backgroundColor: selectedPlan === 'yearly'
@@ -437,7 +447,10 @@ export function PaywallModal({
 
           {/* Monthly plan */}
           <TouchableOpacity
-            onPress={() => setSelectedPlan('monthly')}
+            onPress={() => {
+              setSelectedPlan('monthly');
+              track('paywall_plan_selected', { plan: 'monthly', source: triggerReason });
+            }}
             style={{
               flex: 1,
               backgroundColor: selectedPlan === 'monthly'
@@ -497,7 +510,7 @@ export function PaywallModal({
               fontWeight: '800',
               color: '#0f1526',
             }}>
-              Continue
+              Start {PREMIUM_PLANS[selectedPlan].trialDays}-Day Free Trial
             </Text>
           )}
         </TouchableOpacity>

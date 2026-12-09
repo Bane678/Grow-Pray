@@ -21,6 +21,7 @@ import { QiblaScreen } from './components/QiblaScreen';
 import { TutorialOverlay, Rect as TutorialRect } from './components/TutorialOverlay';
 import { useTutorial } from './hooks/useTutorial';
 import { useBoosts, BOOST_CATALOG } from './hooks/useBoosts';
+import { useReviewPrompt } from './hooks/useReviewPrompt';
 
 import { Asset } from 'expo-asset';
 import { useFonts, Fraunces_400Regular, Fraunces_500Medium, Fraunces_600SemiBold } from '@expo-google-fonts/fraunces';
@@ -3272,6 +3273,7 @@ function AppInner() {
   const skipModalOpacity = useRef(new Animated.Value(0)).current;
   
   const premium = usePremium();
+  const reviewPrompt = useReviewPrompt();
   const consistency = useConsistencyMultiplier();
   // Set to true when auto-consume fires so the consistency useEffect skips the reset
   const allFreezeUsedTodayRef = useRef(false);
@@ -4182,6 +4184,7 @@ function AppInner() {
             onPurchaseMonthly={premium.purchaseMonthly}
             onPurchaseYearly={premium.purchaseYearly}
             onRestore={premium.restorePurchases}
+            onHappyMoment={reviewPrompt.onHappyMoment}
             prices={premium.prices}
           />
         <PrayerIconsPrerender />
@@ -4448,7 +4451,10 @@ function AppInner() {
         streak={prayerState.milestonePopup.streak}
         bonus={prayerState.milestonePopup.bonus}
         visible={prayerState.milestonePopup.visible}
-        onClose={prayerState.hideMilestonePopup}
+        onClose={() => {
+          prayerState.hideMilestonePopup();
+          reviewPrompt.onHappyMoment('streak-milestone');
+        }}
       />
       
       {/* Rest Period Modal */}
@@ -4518,6 +4524,7 @@ function AppInner() {
                   setShowExpansionModal(false);
                 }
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                reviewPrompt.onHappyMoment('garden-expanded');
               }}
               style={{
                 backgroundColor: '#22c55e',

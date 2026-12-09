@@ -23,7 +23,7 @@
 </head>
 <body>
   <h1>🌿 Grow Pray — Privacy Policy</h1>
-  <p class="date">Effective Date: August 17, 2026</p>
+  <p class="date">Effective Date: December 1, 2026</p>
 
   <p>Grow Pray ("we", "us", "the app") is committed to protecting your privacy. This policy explains what data we collect and how we use it.</p>
 
@@ -31,25 +31,28 @@
   <p><strong>Location Data:</strong> We request your device location solely to calculate accurate prayer times for your area. Prayer times are computed entirely on your device. If you use automatic location, your coordinates <strong>never leave your device</strong>.</p>
   <p><strong>Manual City Search (optional):</strong> If you choose to search for a city manually in Settings instead of using automatic location, the city name you type is sent to OpenStreetMap's Nominatim service to find matching places, and the coordinates of the city you select are sent to TimeAPI.io to determine that city's timezone. This happens only when you actively search for a city. These requests contain no name, device identifier, or prayer data, and we do not store or receive the results ourselves. See Section 4.</p>
   <p><strong>Prayer &amp; Progress Data:</strong> Your prayer completions, streaks, coins, garden progress, the display name you optionally enter during onboarding, and your settings are stored locally on your device using on-device storage. This data never leaves your device.</p>
-  <p><strong>Purchase Data:</strong> If you subscribe to Premium or purchase coins, the transaction is handled by Apple. To manage your subscription entitlement, we use RevenueCat (see Section 4), which receives purchase events and an anonymous, randomly generated app user identifier. We never receive or store your payment card details.</p>
+  <p><strong>Anonymous App Usage Diagnostics:</strong> To fix bugs and understand where users drop off during setup, the app sends anonymous product-interaction events (such as which onboarding screen was viewed, whether permissions were granted, and whether a subscription screen was viewed or completed) using a randomly generated install identifier via PostHog EU Cloud. These events never contain your name, email, location, quiz answers, or prayer logs, and are never used for cross-app advertising or tracking.</p>
+  <p><strong>Purchase &amp; Store Attribution Data:</strong> If you subscribe to Premium or purchase coins, the transaction is handled by Apple. To manage your subscription entitlement, we use RevenueCat (see Section 4), which receives purchase events, an anonymous randomly generated app user identifier, and Apple's first-party AdServices token (so we know whether an App Store search ad led to an install, with no cross-app tracking). We never receive or store your payment card details.</p>
   <p><strong>Notifications:</strong> If you grant notification permission, the app schedules local notifications on your device to remind you of prayer times. No notification data is sent to any server — all scheduling happens entirely on-device.</p>
 
   <h2>2. Data We Do NOT Collect</h2>
   <ul>
     <li>We do <strong>not</strong> collect your email address or contact information</li>
-    <li>We do <strong>not</strong> use advertising or behavioral tracking SDKs</li>
+    <li>We do <strong>not</strong> use cross-app advertising or behavioral ad-tracking SDKs</li>
     <li>We do <strong>not</strong> serve advertisements</li>
     <li>We do <strong>not</strong> sell your data or share it with data brokers</li>
+    <li>We do <strong>not</strong> send your prayer logs, quiz answers, name, or device location to any analytics server</li>
     <li>We do <strong>not</strong> require a login or user account</li>
   </ul>
 
   <h2>3. Data Storage</h2>
-  <p>All app data is stored locally on your device. If you delete the app, all locally stored data is permanently removed. There is no cloud backup or sync in this version.</p>
+  <p>All prayer and garden data is stored locally on your device. If you delete the app, all locally stored data is permanently removed. There is no cloud backup or sync in this version.</p>
 
   <h2>4. Third-Party Services</h2>
   <p>The app uses the following third-party services:</p>
   <ul>
-    <li><strong>RevenueCat</strong> — to manage in-app subscriptions and purchases. RevenueCat receives purchase transaction information and an anonymous app user identifier to determine your subscription status. It does not receive your name, location, or prayer data. See <a href="https://www.revenuecat.com/privacy/">revenuecat.com/privacy</a>.</li>
+    <li><strong>PostHog (EU Cloud)</strong> — for anonymous, aggregate product interaction analytics (onboarding funnel and subscription screen diagnostics). PostHog receives only screen/event names, OS version, and a random per-install identifier. It does not receive your name, location, quiz answers, or prayer data. See <a href="https://posthog.com/privacy">posthog.com/privacy</a>.</li>
+    <li><strong>RevenueCat</strong> — to manage in-app subscriptions and purchases and process Apple's first-party AdServices attribution token. RevenueCat receives purchase transaction information and an anonymous app user identifier to determine your subscription status. It does not receive your name, location, or prayer data. See <a href="https://www.revenuecat.com/privacy/">revenuecat.com/privacy</a>.</li>
     <li><strong>Apple App Store</strong> — for processing in-app purchases and subscriptions. See <a href="https://www.apple.com/legal/privacy/">Apple's Privacy Policy</a>.</li>
     <li><strong>OpenStreetMap (Nominatim)</strong> — used <em>only</em> when you manually search for a city in Settings. It receives the city name you type in order to return matching places. It does not receive your device location, name, or prayer data. See <a href="https://osmfoundation.org/wiki/Privacy_Policy">the OSM Foundation Privacy Policy</a>.</li>
     <li><strong>TimeAPI.io</strong> — used <em>only</em> when you select a city from a manual search. It receives the coordinates of that selected city in order to return its timezone, so prayer times display in the city's local time. It does not receive your device location, name, or prayer data. See <a href="https://www.timeapi.io/">timeapi.io</a>.</li>

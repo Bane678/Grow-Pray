@@ -50,6 +50,13 @@
 >       simple dusk sky with a sapling) was approved and published as the product
 >       page Header on 2026-11-26, replacing the isometric `header-universal.png`.
 >       Header only: Search Results still uses the screenshots.
+> - [ ] **Ship 1.0.1 (native build, not OTA)** for the rating prompt added on
+>       2026-11-30: `expo-store-review` asks for a rating right after a 7/30/100-day
+>       streak celebration or a garden expansion, never in the first 3 days, and at
+>       most once every 125 days (logic and tests in `lib/reviewPrompt.ts`). Settings
+>       also gains a "Rate Grow Pray" row. It's a new native module, so it needs
+>       `eas build`; an OTA can't deliver it. Answer the two age-rating questions
+>       with this version (see above).
 > - [ ] Optional: rebuild the screenshots with bigger, bolder captions so they
 >       read better at search-result size (needs Apple review of the new set).
 
