@@ -46,7 +46,7 @@ const SINGLE_FREEZE_ICON = require('./assets/Garden Assets/Icons/Streak_Freeze.p
 // the right sky with no wait or flash. A 1-min timer + AppState foreground check
 // keep it accurate; both images are local requires so there is nothing to load.
 const DAY_SKY = require('./assets/Garden Assets/Icons/Daytime_Sky.png');
-const NIGHT_SKY = require('./assets/Garden Assets/Icons/Starry_Night_Sky.png');
+const NIGHT_SKY = require('./assets/Garden Assets/Icons/Starry_Night_Sky.jpg');
 
 // Shared day/night computation so any component (SkyBackground, tab page overlays)
 // can react to the same real sunrise/sunset window without duplicating the logic.
