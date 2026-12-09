@@ -1,0 +1,124 @@
+{
+  "hashtags": ["muslim", "salah", "deen"],
+  "posts": [
+    {
+      "id": "p06",
+      "format": "which-one-are-you",
+      "hook": "If your Fajr grew a garden, which one is yours?",
+      "accent": "gold",
+      "slides": [
+        {
+          "type": "compare",
+          "secs": 3.4,
+          "text": "If your Fajr grew a garden, *which one is yours?*",
+          "items": [
+            {"image": "Growth.jpg", "label": "Snooze button wins", "focus": 0.52},
+            {"image": "Day.png", "label": "Most mornings, trying", "focus": 0.5, "accent": "gold"},
+            {"image": "Growth-2.jpg", "label": "Up before sunrise", "focus": 0.53, "accent": "green"}
+          ]
+        },
+        {
+          "type": "sequence",
+          "layout": "card",
+          "step": 0.75,
+          "step_sfx": "coin",
+          "images": ["IMG_4766.png", "IMG_4767.png", "IMG_4768.png", "IMG_4769.png", "IMG_4770.png"],
+          "text": "Every Fajr on time brings it *back to life*"
+        },
+        {
+          "type": "shot",
+          "image": "Hero.jpg",
+          "focus": 0.45,
+          "riser": true,
+          "impact": true,
+          "text": "This is how a *1* becomes a *3*"
+        },
+        {
+          "type": "cta",
+          "sfx": "chime",
+          "text": "Comment 1, 2 or 3",
+          "sub": "Grow Pray · Free to download on the App Store"
+        }
+      ],
+      "caption": "Be honest in the comments: 1, 2 or 3 right now? Grow Pray is free to download on the App Store (link in bio).",
+      "hashtags": ["fajr", "prayertracker"]
+    },
+    {
+      "id": "p07",
+      "format": "listicle",
+      "video": false,
+      "hook": "Tired of prayer apps breaking your streak every month?",
+      "accent": "peri",
+      "slides": [
+        {
+          "type": "text",
+          "sky": "night",
+          "text": "Tired of prayer apps breaking your *streak* every month?",
+          "sub": "Built with Muslim sisters in mind."
+        },
+        {
+          "type": "text",
+          "sky": "dusk",
+          "text": "Most habit apps treat a break like a *failure*",
+          "sub": "You pause for a week you cannot pray, and your progress resets to zero."
+        },
+        {
+          "type": "text",
+          "sky": "night",
+          "text": "Grow Pray has a built-in *Rest Period*",
+          "sub": "Tap once: streaks, reminders and garden decay pause gently."
+        },
+        {
+          "type": "shot",
+          "image": "IMG_4770.png",
+          "layout": "card",
+          "sky": "night",
+          "text": "When you return, your garden is *still standing*"
+        },
+        {
+          "type": "cta",
+          "text": "Grow Pray",
+          "sub": "No account needed · Data stays on your iPhone"
+        }
+      ],
+      "caption": "Finally a prayer tracker that respects Rest Period instead of wiping your streak. Send this to a sister who needs it. Grow Pray is free to download on the App Store (link in bio).",
+      "hashtags": ["muslimwomen", "prayertracker"]
+    },
+    {
+      "id": "p08",
+      "format": "garden-reveal",
+      "hook": "69 days until Ramadan: stop waiting for Night 1",
+      "accent": "gold",
+      "slides": [
+        {
+          "type": "shot",
+          "image": "Growth.jpg",
+          "focus": 0.44,
+          "secs": 2.8,
+          "text": "*69 days* until Ramadan",
+          "sub": "Expected 8 Feb, in sha Allah. Stop waiting for Night 1."
+        },
+        {
+          "type": "sequence",
+          "layout": "card",
+          "step": 0.75,
+          "step_sfx": "coin",
+          "images": ["IMG_4766.png", "IMG_4767.png", "IMG_4768.png", "IMG_4769.png", "IMG_4770.png"],
+          "text": "Plant *one prayer* today. Walk in already consistent."
+        },
+        {
+          "type": "quote",
+          "ref": "r_11_114"
+        },
+        {
+          "type": "cta",
+          "sfx": "chime",
+          "text": "Day 69 starts today",
+          "sub": "Follow for Day 68 · Grow Pray on the App Store"
+        }
+      ],
+      "caption": "Day 69 until Ramadan (expected 8 Feb, in sha Allah). Save this and start one prayer early so your routine survives after Eid. Grow Pray is free to download on the App Store (link in bio).",
+      "hashtags": ["ramadan2027", "ramadanprep"]
+    }
+  ]
+}

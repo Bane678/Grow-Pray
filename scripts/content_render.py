@@ -8,13 +8,18 @@ Usage:
 For every post in the batch this writes, under marketing/out/<batch name>/<post id>/:
     story_01.png ...   1080x1920 slides (TikTok photo mode, IG/FB Stories)
     feed_01.png ...    1080x1350 slides (Instagram carousel)
-    reel.mp4           1080x1920 video of the story slides with a slow push-in
-                       on images and crossfades (Reels, TikTok, YouTube Shorts)
+    reel.mp4           1080x1920 video of the story slides, rendered frame by
+                       frame: slow push-in on images, text rising in line by
+                       line, crossfades, and the app's own sound effects
+                       (Reels, TikTok, YouTube Shorts, Facebook Reels)
     caption.txt        caption + hashtags, ready to paste
 and one contact.jpg per batch so the whole batch can be reviewed at a glance.
 
-The video is silent on purpose: add a sound inside TikTok/Instagram when posting
-(native sounds get more reach than baked-in audio), or post it without one.
+Audio: sound design generated in code (scripts/content_audio.py) plus the
+app's own effects, and an optional voiceover for any slide with a `say` line
+(scripts/content_voice.py, local Kokoro model). No music, so nothing to
+license. Voiceover is off by default: the owner rejected the local Kokoro voice,
+and voiced videos are made in GrowPray-Studio. --voice turns it back on.
 
 Slide types (see marketing/README.md for the batch format):
     text   headline (+ optional sub) on a sky background
@@ -23,6 +28,8 @@ Slide types (see marketing/README.md for the batch format):
            data/hadith.ts, so the Arabic, translation and citation are always
            the verified text that ships in the app, never retyped
     cta    app icon, name and where to get it
+    sequence  several screenshots behind one headline; the video steps
+           through them (a garden growing), a still shows the last one
 
 *word* in any headline is drawn in the accent colour.
 """
@@ -36,7 +43,11 @@ import subprocess
 import sys
 import tempfile
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+from content_audio import SR as SR_AUDIO, Mix
+from content_voice import DEFAULT_SPEED, DEFAULT_VOICE, speak
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_DIR = os.path.join(ROOT, 'node_modules', '@expo-google-fonts')
@@ -46,11 +57,12 @@ ARABIC = os.path.join(FONT_DIR, 'amiri', '700Bold', 'Amiri_700Bold.ttf')
 SANS_B = 'C:/Windows/Fonts/segoeuib.ttf'
 SANS = 'C:/Windows/Fonts/segoeui.ttf'
 SHOTS = os.path.join(ROOT, 'assets', 'Screenshots')
-ICON = os.path.join(ROOT, 'assets', 'app-icon-ios-1024.png')
+# The same file app.json uses for the app icon, so posts always match the store.
+ICON = os.path.join(ROOT, 'assets', 'Garden Assets', 'Icons', 'Logo_V5_1024.png')
 
 SIZES = {'story': (1080, 1920), 'feed': (1080, 1350)}
 FPS = 30
-FADE = 0.35
+FADE = 0.16          # quick dissolve between slides, under a whoosh
 
 ACCENTS = {'orange': '#e8a87c', 'peri': '#a5b4fc', 'gold': '#fbbf24',
            'sage': '#8fbf9f', 'green': '#4ade80'}
@@ -123,12 +135,20 @@ def load_shot(name):
     return Image.open(path).convert('RGBA')
 
 
-def cover(img, W, H, focus=0.5):
-    """Scale img to cover W x H, cropping vertically around `focus` (0 top, 1 bottom)."""
-    s = max(W / img.width, H / img.height)
+STATUS_BAR = 0.055  # iPhone status bar, as a fraction of screenshot height
+
+
+def cover(img, W, H, focus=0.5, skip_top=0.0):
+    """Scale img to cover W x H, cropping vertically around `focus` (0 top,
+    1 bottom). `skip_top` is a fraction of the image that must never show
+    (the status bar, with its clock and battery); the image is scaled up a
+    little more if that's what it takes."""
+    usable = img.height * (1 - skip_top)
+    s = max(W / img.width, H / usable)
     img = img.resize((round(img.width * s), round(img.height * s)), Image.LANCZOS)
     x = (img.width - W) // 2
-    y = round((img.height - H) * min(1, max(0, focus)))
+    top = round(img.height * skip_top)
+    y = top + round((img.height - top - H) * min(1, max(0, focus)))
     return img.crop((x, y, x + W, y + H))
 
 
@@ -358,15 +378,17 @@ def slide_shot(s, c):
     fg = Image.new('RGBA', (c.W, c.H))
     accent = s.get('accent', c.accent)
     if s.get('layout', 'bleed') == 'bleed':
-        bg = cover(shot, c.W, c.H, s.get('focus', 0.45))
+        bg = cover(shot, c.W, c.H, s.get('focus', 0.45), skip_top=STATUS_BAR)
         if s.get('text'):
-            scrim(fg, 0, round(c.H * 0.48), s.get('scrim', 0.6))
+            # Scrims go on the background layer so the text layer holds only
+            # text, which the motion renderer animates line by line.
+            scrim(bg, 0, round(c.H * 0.48), s.get('scrim', 0.6))
             # The right-hand button column only covers the lower half, so a
             # top headline can use the full width.
             draw_text(fg, s['text'], (c.left - 20, c.top - 20, c.W - c.left + 20, round(c.H * 0.4)), SERIF,
                       s.get('size', 100), (255, 255, 255, 255), accent, max_lines=3, min_size=64)
         if s.get('sub'):
-            scrim(fg, round(c.H * 0.62), c.H, 0.55, top=False)
+            scrim(bg, round(c.H * 0.62), c.H, 0.55, top=False)
             draw_text(fg, s['sub'], (c.left, c.bottom - 260, c.right, c.bottom), SANS_B, 50,
                       (236, 240, 255, 245), accent, max_lines=3, min_size=36, valign='center')
         return bg, fg
@@ -454,7 +476,66 @@ def slide_cta(s, c):
     return bg, fg
 
 
-SLIDES = {'text': slide_text, 'shot': slide_shot, 'quote': slide_quote, 'cta': slide_cta}
+def slide_sequence(s, c):
+    """Several screenshots behind one headline. The video steps through them
+    (e.g. a garden growing); a still uses the last one. Returns (bgs, fg)."""
+    bgs, fg = [], None
+    for image in s['images']:
+        bg, layer = slide_shot(dict(s, type='shot', image=image), c)
+        bgs.append(bg)
+        fg = fg or layer
+    return bgs, fg
+
+
+def slide_compare(s, c):
+    """A headline over a stack of numbered gardens ("which one is yours?").
+    Each item: {"image", "label", optional "focus" (garden centre, 0-1 of
+    the screenshot's height) and "band" (how much height to keep)}. The
+    numbers are what people answer with in the comments."""
+    bg = sky(c.W, c.H, s.get('sky', 'night'), c.seed)
+    fg = Image.new('RGBA', (c.W, c.H))
+    accent = s.get('accent', c.accent)
+    story = c.H / c.W > 1.6
+    y = draw_text(fg, s['text'], (c.left - 20, c.top - 30, c.W - c.left + 20, c.top + 400), SERIF,
+                  s.get('size', 92 if story else 76), (255, 255, 255, 255), accent, max_lines=3, min_size=56)
+    items = s['items']
+    gap = 26 if story else 16
+    top = y + (44 if story else 24)
+    bottom = c.bottom + (150 if story else 0)
+    row_h = (bottom - top - gap * (len(items) - 1)) // len(items)
+    for i, it in enumerate(items):
+        ry = top + i * (row_h + gap)
+        shot = load_shot(it['image'])
+        # one crop height for every item, so the cards all come out the same size
+        band = s.get('band', 0.38) * shot.height
+        cy = it.get('focus', 0.52) * shot.height
+        y0 = max(shot.height * STATUS_BAR, min(shot.height - band, cy - band / 2))
+        crop = shot.crop((0, round(y0), shot.width, round(y0 + band)))
+        gw = min(round(row_h * crop.width / crop.height), round(c.W * 0.6))
+        gh = round(gw * crop.height / crop.width)
+        card = rounded(crop.resize((gw, gh), Image.LANCZOS), 30)
+        gx, gy = c.W - gw - (40 if story else 50), ry + (row_h - gh) // 2
+        # The gardens go on the background so they're on screen from the very
+        # first frame of a reel; only the words animate in over them.
+        glow = Image.new('RGBA', (gw + 80, gh + 80))
+        ImageDraw.Draw(glow).rounded_rectangle([40, 52, gw + 40, gh + 52], 34, fill=(0, 0, 0, 150))
+        bg.alpha_composite(glow.filter(ImageFilter.GaussianBlur(18)), (gx - 40, gy - 40))
+        bg.alpha_composite(card, (gx, gy))
+        # number and label, centred in the space to the left of the garden
+        block = Image.new('RGBA', (c.W, row_h * 2))
+        by = draw_text(block, str(i + 1), (c.left - 10, 30, gx - 30, 400), SERIF, 132 if story else 96,
+                       rgb(it.get('accent', accent)), accent, align='left', max_lines=1)
+        draw_text(block, it['label'], (c.left - 10, by + 4, gx - 34, by + 400), SANS_B, 52 if story else 40,
+                  (236, 240, 255, 245), accent, align='left', max_lines=4, min_size=32)
+        box = block.getchannel('A').getbbox()
+        if box:
+            part = block.crop((0, box[1], c.W, box[3]))
+            fg.alpha_composite(part, (0, ry + max(0, (row_h - part.height) // 2)))
+    return bg, fg
+
+
+SLIDES = {'text': slide_text, 'shot': slide_shot, 'quote': slide_quote, 'cta': slide_cta,
+          'compare': slide_compare}
 
 
 def word_count(s, verified):
@@ -464,12 +545,34 @@ def word_count(s, verified):
     return words
 
 
-def duration(s, verified):
+def duration(s, verified, images=1):
     if 'secs' in s:
         return float(s['secs'])
-    # Roughly reading speed plus a beat; viewers can pause, and shorter reels
-    # get watched through (and replayed) more.
-    return round(min(6.0, max(2.4, 1.3 + 0.22 * word_count(s, verified))), 2)
+    # Brisk: words pop in as they're read, so a slide only needs to hold for
+    # a beat after the last one lands. Short reels get watched through and
+    # replayed, which is what the platforms reward.
+    words = word_count(s, verified)
+    if s['type'] == 'compare':
+        words += sum(len(it.get('label', '').split()) for it in s.get('items', []))
+    secs = min(4.6, max(1.8, 0.9 + 0.17 * words))
+    if images > 1:
+        secs = max(secs, s.get('step', 0.55) * images + 0.8)
+    return round(secs, 2)
+
+
+def voiced_duration(s, verified, images, voice_secs, first):
+    """With a voiceover the voice sets the pace: the slide lasts as long as
+    its line plus a short tail, and a little longer when the screen shows
+    words that aren't spoken, so they can still be read. An explicit `secs`
+    or a growth sequence's steps can only make it longer."""
+    shown = word_count(s, verified)
+    spoken = len(re.findall(r'\w+', s.get('say', '')))
+    secs = voice_start(first) + voice_secs + 0.35 + 0.08 * max(0, shown - spoken)
+    if 'secs' in s:
+        secs = max(secs, float(s['secs']))
+    if images > 1:
+        secs = max(secs, s.get('step', 0.55) * images + 0.8)
+    return round(max(1.6, secs), 2)
 
 
 # ─── Video ────────────────────────────────────────────────────────────────────
@@ -480,40 +583,251 @@ def run(cmd):
         raise SystemExit(f"Command failed: {' '.join(cmd[:6])} ...\n{r.stderr[-1500:]}")
 
 
-def make_video(parts, out_path, W, H):
-    """parts: [(bg.png, fg.png, secs, zoom)] -> one mp4 with crossfades."""
-    tmp = tempfile.mkdtemp(prefix='gp_vid_')
-    try:
-        clips = []
-        for i, (bgp, fgp, secs, zoom) in enumerate(parts):
-            n = max(1, round(secs * FPS))
-            z = f"1+{zoom}*on/{n}" if zoom else '1'
-            vf = (f"[0:v]scale={W * 2}:{H * 2},zoompan=z='{z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-                  f":d={n}:s={W}x{H}:fps={FPS}[b];[b][1:v]overlay=0:0,format=yuv420p[v]")
-            clip = os.path.join(tmp, f'c{i:02d}.mp4')
-            run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-loop', '1', '-i', bgp,
-                 '-loop', '1', '-i', fgp, '-filter_complex', vf, '-map', '[v]', '-frames:v', str(n),
-                 '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-r', str(FPS), clip])
-            clips.append((clip, n / FPS))
-        cmd = ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y']
-        for clip, _ in clips:
-            cmd += ['-i', clip]
-        total = sum(d for _, d in clips) - FADE * (len(clips) - 1)
-        cmd += ['-f', 'lavfi', '-t', f'{total:.3f}', '-i', 'anullsrc=r=44100:cl=stereo']
-        if len(clips) == 1:
-            fc, last = '[0:v]copy[v]', '[v]'
+POP_TIME = 0.22         # seconds for one word to pop in
+WORD_STAGGER = 0.075    # seconds between words appearing
+LINE_PAUSE = 0.05       # extra pause before the next line starts
+HOOK_STAGGER = 0.045    # the hook builds faster: it has under a second to land
+LINE_TIME = 0.42        # 'lines' reveal (quotes): one line rises in
+LINE_RISE = 34
+STEP_FADE = 0.2         # crossfade between images in a sequence slide
+PUNCH = 0.05            # zoom-in that settles at the start of each slide
+PUNCH_TIME = 0.45
+MIN_WORD_GAP = 12       # px of empty columns that separate two words
+SOLID = 90              # alpha above this is text, below is shadow or nothing
+
+
+def ease_out(x):
+    x = min(1.0, max(0.0, x))
+    return 1 - (1 - x) ** 3
+
+
+def ease_in_out(x):
+    x = min(1.0, max(0.0, x))
+    return x * x * (3 - 2 * x)
+
+
+def ease_out_back(x):
+    x = min(1.0, max(0.0, x))
+    c1 = 1.9
+    return 1 + (c1 + 1) * (x - 1) ** 3 + c1 * (x - 1) ** 2
+
+
+def _runs(values, threshold, min_gap):
+    """Index ranges where values rise above threshold, merging small gaps."""
+    runs, start, gap = [], None, 0
+    for i, v in enumerate(values):
+        if v > threshold:
+            if start is None:
+                start = i
+            gap = 0
+        elif start is not None:
+            gap += 1
+            if gap >= min_gap:
+                runs.append((start, i - gap + 1))
+                start, gap = None, 0
+    if start is not None:
+        runs.append((start, len(values)))
+    return runs
+
+
+def _partition(runs, size):
+    """Cut points halfway between runs, so every pixel lands in exactly one
+    piece (a shadow is never drawn twice)."""
+    cuts = [0] + [(a[1] + b[0]) // 2 for a, b in zip(runs, runs[1:])] + [size]
+    return list(zip(cuts, cuts[1:]))
+
+
+def text_pieces(fg, mode):
+    """Split the text layer into the pieces that animate in, in reading order.
+    mode 'words': one piece per word or image; 'lines': one per line;
+    'none': everything at once. Returns [(x, y, sprite, line_index)]."""
+    if mode == 'none':
+        box = fg.getchannel('A').getbbox()
+        return [(box[0], box[1], fg.crop(box), 0)] if box else []
+    # A row or column is empty when nothing in it is more than a faint shadow.
+    # Using the strongest pixel (not the average) means a letter on just one
+    # line of a two-line label still keeps that column from being cut.
+    alpha = np.asarray(fg.getchannel('A'))
+    bands = _partition(_runs(alpha.max(axis=1), SOLID, 8), fg.height)
+    pieces = []
+    for li, (y0, y1) in enumerate(bands):
+        band = fg.crop((0, y0, fg.width, y1))
+        if not band.getchannel('A').getbbox():
+            continue
+        if mode == 'lines':
+            spans = [(0, fg.width)]
         else:
-            fc, prev, t = [], '[0:v]', 0.0
-            for i in range(1, len(clips)):
-                t += clips[i - 1][1] - FADE
-                lab = f'[x{i}]'
-                fc.append(f'{prev}[{i}:v]xfade=transition=fade:duration={FADE}:offset={t:.3f}{lab}')
-                prev = lab
-            fc, last = ';'.join(fc), prev
-        cmd += ['-filter_complex', fc, '-map', last, '-map', f'{len(clips)}:a', '-shortest',
-                '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
-                '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out_path]
-        run(cmd)
+            spans = _partition(_runs(alpha[y0:y1].max(axis=0), SOLID, MIN_WORD_GAP), fg.width)
+        for x0, x1 in spans:
+            part = band.crop((x0, 0, x1, y1 - y0))
+            box = part.getchannel('A').getbbox()
+            if box:
+                pieces.append((x0 + box[0], y0 + box[1], part.crop(box), li))
+    return pieces
+
+
+def zoomed(img, z):
+    if z <= 1.0005:
+        return img
+    W, H = img.size
+    w, h = W / z, H / z
+    return img.transform((W, H), Image.AFFINE, (w / W, 0, (W - w) / 2, 0, h / H, (H - h) / 2),
+                         resample=Image.BILINEAR)
+
+
+VOICE_LEAD = 0.08       # captions land a touch before the word is heard
+
+
+def voice_start(first):
+    return 0.05 if first else FADE * 0.7
+
+
+class MotionSlide:
+    def __init__(self, s, bgs, fg, secs, first, voice=None):
+        self.s = s
+        self.voice = voice
+        self.bgs = [b.convert('RGB') for b in bgs]
+        self.secs = secs
+        self.first = first
+        media = s['type'] in ('shot', 'sequence', 'compare')
+        self.zoom = s.get('zoom', 0.06 if media else 0.04)
+        self.punch = s.get('punch', PUNCH)
+        self.step = s.get('step', 0.55)
+        self.mode = s.get('reveal', 'lines' if s['type'] == 'quote' else 'words')
+        self.pieces = text_pieces(fg, self.mode)
+        # The hook starts building on frame one. Later slides start just after
+        # the cut, so two headlines never share the screen.
+        t = 0.0 if first else FADE * 0.7
+        stagger = HOOK_STAGGER if first else (LINE_TIME * 0.45 if self.mode == 'lines' else WORD_STAGGER)
+        self.times, last_line = [], 0
+        if voice is not None:
+            # Spread the words across the spoken line, longer words taking
+            # longer, so the captions follow the voice.
+            start = voice_start(first)
+            span = len(voice) / SR_AUDIO * 0.9
+            widths = [spr.width for _, _, spr, _ in self.pieces]
+            total, acc = sum(widths) or 1, 0
+            for w in widths:
+                self.times.append(max(0.0, start - VOICE_LEAD + span * acc / total))
+                acc += w
+            return
+        for _, _, _, li in self.pieces:
+            if li != last_line:
+                t += LINE_PAUSE
+                last_line = li
+            self.times.append(t)
+            t += stagger
+
+    def frame(self, t):
+        n = len(self.bgs)
+        if n > 1:
+            i = min(int(t / self.step), n - 1)
+            base = self.bgs[i]
+            into = t - i * self.step
+            if i > 0 and into < STEP_FADE:
+                base = Image.blend(self.bgs[i - 1], base, ease_in_out(into / STEP_FADE))
+        else:
+            base = self.bgs[0]
+        z = 1 + self.punch * (1 - ease_out(t / PUNCH_TIME)) + self.zoom * ease_in_out(t / self.secs)
+        img = zoomed(base, z).convert('RGBA')
+        for (x, y, spr, _), t0 in zip(self.pieces, self.times):
+            dur = LINE_TIME if self.mode == 'lines' else POP_TIME
+            p = (t - t0) / dur
+            if p <= 0:
+                continue
+            if p >= 1:
+                img.alpha_composite(spr, (x, y))
+                continue
+            if self.mode == 'lines':
+                e = ease_out(p)
+                faded = spr.copy()
+                faded.putalpha(spr.getchannel('A').point(lambda a, e=e: round(a * e)))
+                img.alpha_composite(faded, (x, y + round(LINE_RISE * (1 - e))))
+                continue
+            sc = 0.5 + 0.5 * ease_out_back(p)
+            fade = ease_out(min(1.0, p * 1.8))
+            w, h = spr.size
+            nw, nh = max(1, round(w * sc)), max(1, round(h * sc))
+            sp = spr.resize((nw, nh), Image.BILINEAR)
+            sp.putalpha(sp.getchannel('A').point(lambda a, f=fade: round(a * f)))
+            img.paste(sp, (x + (w - nw) // 2, y + (h - nh) // 2), sp)
+        return img.convert('RGB')
+
+    def sounds(self, start):
+        """(time, kind, pitch) events for this slide, in video time."""
+        s, out = self.s, []
+        if self.first and s.get('impact', True):
+            out.append((start + 0.02, 'impact', 1.0))
+        elif s.get('impact'):
+            out.append((start + FADE * 0.5, 'impact', 1.0))
+        if s.get('riser'):
+            out.append((start + FADE * 0.5, 'riser', 1.0))
+        if self.voice is not None:
+            out.append((start + voice_start(self.first), 'voice', self.voice))
+        if s.get('pops', True) and self.mode == 'words':
+            rnd = random.Random(len(self.pieces) * 31 + int(start * 100))
+            for t0 in self.times:
+                out.append((start + t0 + 0.02, 'pop', rnd.uniform(0.9, 1.15)))
+        if s.get('sfx'):
+            at = self.times[0] if self.times else 0
+            out.append((start + at, s['sfx'], 1.0))
+        if s.get('step_sfx') and len(self.bgs) > 1:
+            for j in range(1, len(self.bgs)):
+                # each step a little higher, like levelling up
+                out.append((start + j * self.step + 0.03, s['step_sfx'], 2 ** (1.5 * j / 12)))
+        return out
+
+
+def make_video(slides, out_path, W, H, seed=7):
+    """Render MotionSlides frame by frame with quick dissolves between them,
+    then build the sound design and lay it under the picture."""
+    starts, t = [], 0.0
+    for s in slides:
+        starts.append(t)
+        t += s.secs - FADE
+    total = t + FADE
+    frames = round(total * FPS)
+    tmp = tempfile.mkdtemp(prefix='gp_vid_')
+    silent = os.path.join(tmp, 'v.mp4')
+    try:
+        enc = subprocess.Popen(
+            ['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24',
+             '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'slow',
+             '-crf', '17', '-pix_fmt', 'yuv420p', '-profile:v', 'high', silent],
+            stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            for f in range(frames):
+                now = f / FPS
+                live = [i for i, s in enumerate(slides) if starts[i] <= now < starts[i] + slides[i].secs]
+                if not live:
+                    live = [len(slides) - 1]
+                a = live[0]
+                img = slides[a].frame(now - starts[a])
+                if len(live) > 1:
+                    b = live[1]
+                    mix = ease_in_out((now - starts[b]) / FADE)
+                    img = Image.blend(img, slides[b].frame(now - starts[b]), mix)
+                enc.stdin.write(img.tobytes())
+        finally:
+            enc.stdin.close()
+            err = enc.stderr.read().decode(errors='replace')
+            if enc.wait():
+                raise SystemExit(f'Video encode failed:\n{err[-1500:]}')
+
+        mix = Mix(total, seed=seed, voiced=any(s.voice is not None for s in slides))
+        mix.bed()
+        for i, s in enumerate(slides):
+            if i:
+                mix.event('whoosh', starts[i] + FADE * 0.5)
+            for at, kind, extra in s.sounds(starts[i]):
+                if kind == 'voice':
+                    mix.voice(at, extra)
+                else:
+                    mix.event(kind, at, extra)
+        audio = mix.write(os.path.join(tmp, 'a.wav'), tmp)
+        run(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', silent, '-i', audio,
+             '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k',
+             '-t', f'{total:.3f}', '-movflags', '+faststart', out_path])
         return total
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -542,6 +856,12 @@ def main():
     ap.add_argument('batch')
     ap.add_argument('--only', help='comma-separated post ids')
     ap.add_argument('--no-video', action='store_true')
+    # Voiceover is OFF unless asked for. The owner rejected the local Kokoro
+    # voice: voiced videos are made in GrowPray-Studio with ElevenLabs instead.
+    # --no-voice is still accepted so older commands keep working.
+    ap.add_argument('--voice', action='store_true',
+                    help='speak `say` lines with the local Kokoro voice (rejected by the owner; leave off)')
+    ap.add_argument('--no-voice', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--out', help='output folder (default marketing/out/<batch name>)')
     args = ap.parse_args()
 
@@ -561,34 +881,42 @@ def main():
         if only and pid not in only:
             continue
         pdir = os.path.join(out_root, pid)
-        if os.path.isdir(pdir):
-            shutil.rmtree(pdir)
-        os.makedirs(pdir)
+        os.makedirs(pdir, exist_ok=True)
+        # Clear the old slides (a post may have fewer now), but keep an existing
+        # reel when this run isn't making a new one.
+        for old in os.listdir(pdir):
+            if old.endswith('.png') or old == 'caption.txt' or (old == 'reel.mp4' and not args.no_video):
+                os.remove(os.path.join(pdir, old))
         accent = ACCENTS.get(post.get('accent', 'orange'), post.get('accent', '#e8a87c'))
-        story_paths, parts = [], []
-        tmp = tempfile.mkdtemp(prefix='gp_layers_')
-        try:
-            for size_name, (W, H) in SIZES.items():
-                c = Ctx(W, H, accent, seed=n * 7 + 3, verified=verified, handle=handle)
-                for i, s in enumerate(post['slides'], 1):
-                    if s['type'] not in SLIDES:
-                        raise SystemExit(f"{pid}: unknown slide type '{s['type']}'")
-                    bg, fg = SLIDES[s['type']](s, c)
-                    flat = Image.alpha_composite(bg, fg).convert('RGB')
-                    path = os.path.join(pdir, f'{size_name}_{i:02d}.png')
-                    flat.save(path, optimize=True)
-                    if size_name == 'story':
-                        story_paths.append(path)
-                        bgp, fgp = os.path.join(tmp, f'bg{i}.png'), os.path.join(tmp, f'fg{i}.png')
-                        bg.convert('RGB').save(bgp)
-                        fg.save(fgp)
-                        zoom = s.get('zoom', 0.06 if s['type'] == 'shot' else 0.025)
-                        parts.append((bgp, fgp, duration(s, verified), zoom))
-            secs = 0
-            if not args.no_video:
-                secs = make_video(parts, os.path.join(pdir, 'reel.mp4'), *SIZES['story'])
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+        making_video = not args.no_video and post.get('video', True)
+        voice = post.get('voice', batch.get('voice', DEFAULT_VOICE))
+        speed = post.get('speed', batch.get('speed', DEFAULT_SPEED))
+        story_paths, motion = [], []
+        for size_name, (W, H) in SIZES.items():
+            c = Ctx(W, H, accent, seed=n * 7 + 3, verified=verified, handle=handle)
+            for i, s in enumerate(post['slides'], 1):
+                kind = s['type']
+                if kind == 'sequence':
+                    bgs, fg = slide_sequence(s, c)
+                elif kind in SLIDES:
+                    bg, fg = SLIDES[kind](s, c)
+                    bgs = [bg]
+                else:
+                    raise SystemExit(f"{pid}: unknown slide type '{kind}'")
+                flat = Image.alpha_composite(bgs[-1], fg).convert('RGB')
+                path = os.path.join(pdir, f'{size_name}_{i:02d}.png')
+                flat.save(path, optimize=True)
+                if size_name == 'story':
+                    story_paths.append(path)
+                    secs = duration(s, verified, len(bgs))
+                    line = None
+                    if s.get('say') and making_video and args.voice and not args.no_voice:
+                        line = speak(s['say'], voice, speed)
+                        secs = voiced_duration(s, verified, len(bgs), len(line) / SR_AUDIO, i == 1)
+                    motion.append(MotionSlide(s, bgs, fg, secs, first=(i == 1), voice=line))
+        secs = 0
+        if making_video:
+            secs = make_video(motion, os.path.join(pdir, 'reel.mp4'), *SIZES['story'], seed=n + 1)
 
         tags = ' '.join('#' + t.lstrip('#') for t in post.get('hashtags', []) + base_tags)
         with open(os.path.join(pdir, 'caption.txt'), 'w', encoding='utf-8') as f:

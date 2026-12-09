@@ -1,0 +1,78 @@
+{
+  "hashtags": [
+    "muslim",
+    "salah",
+    "deen"
+  ],
+  "posts": [
+    {
+      "id": "ex01",
+      "format": "which-one-are-you",
+      "hook": "If your salah grew a garden, which one would be yours?",
+      "accent": "orange",
+      "slides": [
+        {
+          "type": "compare",
+          "secs": 3.4,
+          "text": "If your salah grew a garden, *which one is yours?*",
+          "items": [
+            {
+              "image": "Growth.jpg",
+              "label": "Praying when I remember",
+              "focus": 0.52
+            },
+            {
+              "image": "Day.png",
+              "label": "Most prayers, most days",
+              "focus": 0.5,
+              "accent": "gold"
+            },
+            {
+              "image": "Growth-2.jpg",
+              "label": "All five, on time",
+              "focus": 0.53,
+              "accent": "green"
+            }
+          ]
+        },
+        {
+          "type": "sequence",
+          "layout": "card",
+          "step": 0.5,
+          "step_sfx": "coin",
+          "accent": "green",
+          "images": [
+            "IMG_4766.png",
+            "IMG_4767.png",
+            "IMG_4768.png",
+            "IMG_4769.png",
+            "IMG_4770.png"
+          ],
+          "text": "This is how a *1* becomes a *3*"
+        },
+        {
+          "type": "shot",
+          "image": "Hero.jpg",
+          "focus": 0.45,
+          "secs": 2.3,
+          "zoom": 0.08,
+          "accent": "peri",
+          "riser": true,
+          "impact": true,
+          "text": "One prayer at a time. *On time.*"
+        },
+        {
+          "type": "cta",
+          "sfx": "chime",
+          "secs": 2.6,
+          "sub": "Which one are you? Comment 1, 2 or 3"
+        }
+      ],
+      "caption": "Be honest 👇 1, 2 or 3? Every prayer on time grows your garden in Grow Pray 🌱",
+      "hashtags": [
+        "prayertracker",
+        "fajr"
+      ]
+    }
+  ]
+}

@@ -66,9 +66,16 @@ Ideas taken from the reels this was built from (2026-11-30):
    - **YouTube Shorts:** upload `reel.mp4`.
    - Schedule ahead if you like: Meta Business Suite (Instagram, free) and
      TikTok Studio on desktop both schedule posts natively.
-   - **Sound:** the video is silent so you can choose. Native sounds help
-     reach, but many people in this audience avoid music, so try nasheeds,
-     nature sounds or no sound as well, and log which one you used.
+   - **Sound:** every reel comes with sound design baked in: a hit on the
+     hook, whooshes on cuts, pops as words land, a soft wind bed, the app's
+     coin and chime, all normalised to the loudness the platforms play at.
+     None of it is music, so there's nothing to license and nothing for
+     people who avoid music to object to. You can also add a platform sound
+     on top (a Qur'an recitation or vocal nasheed from the app's library at
+     low volume works well with this audience); log what you used.
+   - **One file, every platform:** `reel.mp4` is 1080×1920 with text kept out
+     of each app's button and caption areas, so the same file works on TikTok,
+     Reels, Shorts and Facebook Reels.
 3. Mark each one `posted` in `tracker.csv` with the date and platform.
 4. **Reply to every comment** for the first hour. Comments are the strongest
    signal on both platforms, and replying with a video reply is free content.
@@ -100,6 +107,14 @@ faster when tweaking text). Output: `marketing/out/<batch>/<post>/`, plus
 
 Needs Python with Pillow, ffmpeg on PATH (both already on this machine), and
 `node_modules` installed (the fonts come from `@expo-google-fonts`).
+
+## Voiceover
+
+Reels from this engine have no voiceover: sound design and the app's own
+effects only. The owner tried the local Kokoro voice and rejected it, so it is
+switched off (the renderer only uses it with `--voice`, which should stay off).
+Voiced videos are made in `E:\Coding\GrowPray-Studio` with ElevenLabs; see
+`CLAUDE_HANDOVER.md` there.
 
 ## Later: automating the posting
 

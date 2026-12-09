@@ -1,6 +1,10 @@
 id,batch,format,hook,status,platform,posted_on,sound,views,likes,comments,shares,saves,follows,profile_visits,notes
-p01,2026-12-01,garden-reveal,POV: every prayer you pray on time plants a tree,ready,,,,,,,,,,,
+p01,2026-12-01,garden-reveal,POV: you finally stopped missing prayers,ready,,,,,,,,,,,
 p02,2026-12-01,listicle,5 things that help you stop missing Fajr,ready,,,,,,,,,,,
 p03,2026-12-01,verified-reminder,Read this if your heart feels restless,ready,,,,,,,,,,,
 p04,2026-12-01,relatable,Prayers that hit different when you pray them on time,ready,,,,,,,,,,,
-p05,2026-12-01,app-demo,An app that grows a garden every time you pray,ready,,,,,,,,,,,
+p05,2026-12-01,app-demo,Struggling to pray all five? Make it visible.,ready,,,,,,,,,,,
+ex01,example,which-one-are-you,"If your salah grew a garden, which one is yours?",ready,,,,,,,,,,,
+p06,2026-12-01-launch,which-one-are-you,"If your Fajr grew a garden, which one is yours?",ready,,,,,,,,,,,
+p07,2026-12-01-launch,listicle,"Tired of prayer apps breaking your streak every month?",ready,,,,,,,,,,,
+p08,2026-12-01-launch,garden-reveal,"69 days until Ramadan: stop waiting for Night 1",ready,,,,,,,,,,,
