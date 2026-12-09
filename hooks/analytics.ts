@@ -78,6 +78,9 @@ export function track(event: string, properties: AnalyticsProps = {}): void {
             $os: Platform.OS,
             $os_version: String(Platform.Version),
             $lib: 'growpray-fetch',
+            // PostHog otherwise looks up a city/country from the request's IP.
+            // The privacy policy promises no location, so switch that off.
+            $geoip_disable: true,
           },
           timestamp: new Date().toISOString(),
         }),
