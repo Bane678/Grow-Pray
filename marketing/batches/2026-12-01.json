@@ -15,30 +15,35 @@
           "type": "shot",
           "image": "Growth.jpg",
           "focus": 0.42,
-          "text": "POV: you finally stopped *missing prayers*"
+          "text": "POV: you finally stopped *missing prayers*",
+          "say": "You finally stopped missing prayers."
         },
         {
           "type": "shot",
           "image": "Day.png",
           "focus": 0.42,
-          "text": "Keep showing up and the garden *spreads*"
+          "text": "Keep showing up and the garden *spreads*",
+          "say": "Keep showing up, and the garden spreads."
         },
         {
           "type": "shot",
           "image": "Growth-2.jpg",
           "focus": 0.42,
-          "text": "Until one day it looks like *this*"
+          "text": "Until one day it looks like *this*",
+          "say": "Until one day, it looks like this."
         },
         {
           "type": "shot",
           "image": "Hero.jpg",
           "focus": 0.45,
           "text": "The sky follows your day, *Fajr* to Isha",
-          "accent": "peri"
+          "accent": "peri",
+          "say": "Even the sky follows your day, from the Fajr prayer to the Isha prayer."
         },
         {
           "type": "cta",
-          "sub": "Pray on time. Watch it grow."
+          "sub": "Pray on time. Watch it grow.",
+          "say": "Grow Pray. Pray on time, and watch it grow."
         }
       ],
       "caption": "Every salah you pray on time grows your garden. Which prayer is the hardest one for you to keep? 🌱",
@@ -57,31 +62,36 @@
           "type": "text",
           "sky": "dawn",
           "text": "5 things that help you stop *missing Fajr*",
-          "sub": "Number 3 is the one people forget"
+          "sub": "Number 3 is the one people forget",
+          "say": "Five things that help you stop missing your Fajr prayer. Number three is the one people forget."
         },
         {
           "type": "text",
           "sky": "night",
           "text": "1. Sleep *earlier*",
-          "sub": "Fajr is won the night before."
+          "sub": "Fajr is won the night before.",
+          "say": "One. Sleep earlier."
         },
         {
           "type": "text",
           "sky": "night",
           "text": "2. Alarm *across the room*",
-          "sub": "Standing up to stop it is half the battle."
+          "sub": "Standing up to stop it is half the battle.",
+          "say": "Two. Alarm across the room."
         },
         {
           "type": "text",
           "sky": "night",
           "text": "3. Make your *intention* before you sleep",
-          "sub": "Ask Allah to wake you for Fajr."
+          "sub": "Ask Allah to wake you for Fajr.",
+          "say": "Three. Before you sleep, ask Allah to wake you for your Fajr prayer."
         },
         {
           "type": "text",
           "sky": "dawn",
           "text": "4. Sleep in *wudu*",
-          "sub": "Wake up already clean. One less step."
+          "sub": "Wake up already clean. One less step.",
+          "say": "Four. Sleep in wudu."
         },
         {
           "type": "shot",
@@ -89,12 +99,14 @@
           "layout": "card",
           "sky": "night",
           "text": "5. *Track it*, so you can see your streak",
-          "size": 80
+          "size": 80,
+          "say": "Five. Track it, so you can see your streak."
         },
         {
           "type": "cta",
           "text": "Grow Pray",
-          "sub": "We built it to make number 5 easy"
+          "sub": "We built it to make number 5 easy",
+          "say": "Grow Pray. We built it to make number five easy."
         }
       ],
       "caption": "Fajr is the hardest prayer for most of us. Save this for tonight 🌙 Which one helps you most?",
@@ -112,7 +124,8 @@
         {
           "type": "text",
           "sky": "night",
-          "text": "Read this if your heart feels *restless*"
+          "text": "Read this if your heart feels *restless*",
+          "say": "Read this, if your heart feels restless."
         },
         {
           "type": "quote",
@@ -122,12 +135,14 @@
           "type": "text",
           "sky": "night",
           "text": "Rest isn't found by *doing more*",
-          "sub": "It's found in remembrance. Five times a day is a good place to start."
+          "sub": "It's found in remembrance. Five times a day is a good place to start.",
+          "say": "Rest isn't found by doing more. It's found in remembrance."
         },
         {
           "type": "cta",
           "text": "Grow Pray",
-          "sub": "A gentle way to keep your five prayers"
+          "sub": "A gentle way to keep your five prayers",
+          "say": "Grow Pray. A gentle way to keep your five prayers."
         }
       ],
       "caption": "Qur'an 13:28. Share this with someone who needs it today 🤍",
@@ -146,7 +161,8 @@
           "type": "text",
           "image": "Night.png",
           "focus": 0.45,
-          "text": "Prayers that hit different when you pray them *on time*"
+          "text": "Prayers that hit different when you pray them *on time*",
+          "say": "Prayers that hit different, when you pray them on time."
         },
         {
           "type": "text",
@@ -154,7 +170,8 @@
           "focus": 0.45,
           "text": "*Fajr*",
           "sub": "when the whole house is asleep and it's just you and Allah",
-          "accent": "peri"
+          "accent": "peri",
+          "say": "Your Fajr prayer. When the whole house is asleep, and it's just you and Allah."
         },
         {
           "type": "text",
@@ -162,14 +179,16 @@
           "focus": 0.45,
           "text": "*Asr*",
           "sub": "right in the middle of a day that's falling apart",
-          "accent": "gold"
+          "accent": "gold",
+          "say": "Your Asr prayer. Right in the middle of a day that's falling apart."
         },
         {
           "type": "text",
           "image": "Growth-2.jpg",
           "focus": 0.45,
           "text": "*Maghrib*",
-          "sub": "as the sun goes down and the day finally slows"
+          "sub": "as the sun goes down and the day finally slows",
+          "say": "Your Maghrib prayer. As the sun goes down, and the day finally slows."
         },
         {
           "type": "text",
@@ -177,11 +196,13 @@
           "focus": 0.45,
           "text": "*Isha*",
           "sub": "when you could've just gone to bed, but didn't",
-          "accent": "sage"
+          "accent": "sage",
+          "say": "Your Isha prayer. When you could have just gone to bed, but didn't."
         },
         {
           "type": "cta",
-          "sub": "Pray on time. Watch it grow."
+          "sub": "Pray on time. Watch it grow.",
+          "say": "Grow Pray. Pray on time, and watch it grow."
         }
       ],
       "caption": "Which one hits different for you? 👇",
@@ -200,23 +221,27 @@
           "type": "shot",
           "image": "IMG_4766.png",
           "layout": "card",
-          "text": "Struggling to pray all five? *Make it visible.*"
+          "text": "Struggling to pray all five? *Make it visible.*",
+          "say": "Struggling to pray all five? Make it visible."
         },
         {
           "type": "shot",
           "image": "IMG_4767.png",
           "layout": "card",
-          "text": "Tap each prayer as you *pray it*"
+          "text": "Tap each prayer as you *pray it*",
+          "say": "Tap each prayer as you pray it."
         },
         {
           "type": "shot",
           "image": "IMG_4770.png",
           "layout": "card",
-          "text": "Stay consistent and it *keeps growing*"
+          "text": "Stay consistent and it *keeps growing*",
+          "say": "Stay consistent, and your garden keeps growing."
         },
         {
           "type": "cta",
-          "sub": "Prayer times, Qibla, Qur'an, dhikr and your garden, in one app"
+          "sub": "Prayer times, Qibla, Qur'an, dhikr and your garden, in one app",
+          "say": "Grow Pray. Prayer times, Qibla, Qur'an and dhikr, all in one app."
         }
       ],
       "caption": "Built to make salah the best part of your day 🌳 Search Grow Pray on the App Store.",

@@ -110,11 +110,18 @@ Needs Python with Pillow, ffmpeg on PATH (both already on this machine), and
 
 ## Voiceover
 
-Reels from this engine have no voiceover: sound design and the app's own
-effects only. The owner tried the local Kokoro voice and rejected it, so it is
-switched off (the renderer only uses it with `--voice`, which should stay off).
-Voiced videos are made in `E:\Coding\GrowPray-Studio` with ElevenLabs; see
-`CLAUDE_HANDOVER.md` there.
+Slides with a `say` line are voiced by ElevenLabs, using the same locked voice
+as GrowPray-Studio (Liam, `eleven_v4`). The settings live in
+`E:\Coding\GrowPray-Studio\pipeline\config.json` and the key in that folder's
+`.env`, so changing the voice there changes it everywhere. Nothing to set up
+on this side.
+
+- Plan: ElevenLabs Starter, about 30,000 characters a month. A short reel
+  uses 150 to 250; a voiced Studio video about 700.
+- Every line is cached in `marketing/cache/eleven/`, so re-rendering the same
+  reel is free. Only new or reworded lines use characters.
+- Each render prints what it used and how much is left this month.
+- `--no-voice` renders without the voice and uses nothing, for drafts.
 
 ## Later: automating the posting
 

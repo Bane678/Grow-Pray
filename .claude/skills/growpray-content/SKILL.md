@@ -209,11 +209,21 @@ insult ("Praying when I remember", not "Lazy"):
            {"image": "Growth-2.jpg", "label": "All five, on time", "focus": 0.53, "accent": "green"}]}
 ```
 
-**No voiceover here.** Reels from this engine are voiceless: sound design and
-the app's own effects only. The owner rejected the local Kokoro voice, so don't
-write `say` lines and never pass `--voice`. Voiced videos are made in
-`E:\Coding\GrowPray-Studio` (ElevenLabs, locked voice); see its
-`CLAUDE_HANDOVER.md`.
+**Voiceover (ElevenLabs).** Give a slide a `say` line and the reel speaks it,
+with the on-screen words popping in as they're said. The voice is the same
+locked ElevenLabs voice as GrowPray-Studio (settings in its
+`pipeline/config.json`, key in its `.env`), on the owner's Starter plan
+(about 30,000 characters a month; a short reel uses 150 to 250).
+- Write `say` as speech: numbers as words ("comment one, two, or three"), no
+  `*` marks, about 2.5 words per second of slide, close to the on-screen text.
+- When a prayer name stands alone, add "prayer" ("your Asr prayer", "the Fajr
+  prayer") so the voice never blurs it into an English word.
+- Never voice a verse or hadith: the `quote` slide shows the verified text,
+  and the voice around it stays a plain-English lead-in or reflection.
+- Lines are cached in `marketing/cache/eleven/`, so re-renders are free. Use
+  `--no-voice` for drafts while you're still changing the wording.
+- Each run prints the characters used and what's left this month. Don't
+  spend beyond the plan, or buy anything, without the owner's go-ahead.
 
 Video-only options: `reveal` words (default) | lines (default for quotes) |
 none. `punch` sets the zoom-in at each cut (default 0.05). `pops: false` mutes

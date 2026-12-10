@@ -17,9 +17,9 @@ and one contact.jpg per batch so the whole batch can be reviewed at a glance.
 
 Audio: sound design generated in code (scripts/content_audio.py) plus the
 app's own effects, and an optional voiceover for any slide with a `say` line
-(scripts/content_voice.py, local Kokoro model). No music, so nothing to
-license. Voiceover is off by default: the owner rejected the local Kokoro voice,
-and voiced videos are made in GrowPray-Studio. --voice turns it back on.
+(scripts/content_voice.py: ElevenLabs, the same locked voice and key as
+GrowPray-Studio). No music, so nothing to license. --no-voice renders without
+the voice and uses no ElevenLabs credits; cached lines are always free.
 
 Slide types (see marketing/README.md for the batch format):
     text   headline (+ optional sub) on a sky background
@@ -47,7 +47,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from content_audio import SR as SR_AUDIO, Mix
-from content_voice import DEFAULT_SPEED, DEFAULT_VOICE, speak
+import content_voice
+from content_voice import speak
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT_DIR = os.path.join(ROOT, 'node_modules', '@expo-google-fonts')
@@ -708,7 +709,9 @@ class MotionSlide:
             widths = [spr.width for _, _, spr, _ in self.pieces]
             total, acc = sum(widths) or 1, 0
             for w in widths:
-                self.times.append(max(0.0, start - VOICE_LEAD + span * acc / total))
+                # never before the cut has finished, so two headlines don't overlap
+                floor = 0.0 if first else FADE + 0.02
+                self.times.append(max(floor, start - VOICE_LEAD + span * acc / total))
                 acc += w
             return
         for _, _, _, li in self.pieces:
@@ -856,12 +859,8 @@ def main():
     ap.add_argument('batch')
     ap.add_argument('--only', help='comma-separated post ids')
     ap.add_argument('--no-video', action='store_true')
-    # Voiceover is OFF unless asked for. The owner rejected the local Kokoro
-    # voice: voiced videos are made in GrowPray-Studio with ElevenLabs instead.
-    # --no-voice is still accepted so older commands keep working.
-    ap.add_argument('--voice', action='store_true',
-                    help='speak `say` lines with the local Kokoro voice (rejected by the owner; leave off)')
-    ap.add_argument('--no-voice', action='store_true', help=argparse.SUPPRESS)
+    ap.add_argument('--no-voice', action='store_true',
+                    help='skip the ElevenLabs voiceover (uses no credits)')
     ap.add_argument('--out', help='output folder (default marketing/out/<batch name>)')
     args = ap.parse_args()
 
@@ -889,8 +888,6 @@ def main():
                 os.remove(os.path.join(pdir, old))
         accent = ACCENTS.get(post.get('accent', 'orange'), post.get('accent', '#e8a87c'))
         making_video = not args.no_video and post.get('video', True)
-        voice = post.get('voice', batch.get('voice', DEFAULT_VOICE))
-        speed = post.get('speed', batch.get('speed', DEFAULT_SPEED))
         story_paths, motion = [], []
         for size_name, (W, H) in SIZES.items():
             c = Ctx(W, H, accent, seed=n * 7 + 3, verified=verified, handle=handle)
@@ -910,8 +907,8 @@ def main():
                     story_paths.append(path)
                     secs = duration(s, verified, len(bgs))
                     line = None
-                    if s.get('say') and making_video and args.voice and not args.no_voice:
-                        line = speak(s['say'], voice, speed)
+                    if s.get('say') and making_video and not args.no_voice:
+                        line = speak(s['say'])
                         secs = voiced_duration(s, verified, len(bgs), len(line) / SR_AUDIO, i == 1)
                     motion.append(MotionSlide(s, bgs, fg, secs, first=(i == 1), voice=line))
         secs = 0
@@ -927,6 +924,10 @@ def main():
     if sheet_rows:
         contact_sheet(sheet_rows, os.path.join(out_root, 'contact.jpg'))
         print(f'Done: {out_root}')
+    if content_voice.chars_used:
+        left = content_voice.remaining()
+        note = f' ({left[1] - left[0]:,} of {left[1]:,} left this month)' if left else ''
+        print(f'ElevenLabs characters used this run: {content_voice.chars_used:,}{note}')
 
 
 if __name__ == '__main__':
