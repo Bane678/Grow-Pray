@@ -39,7 +39,13 @@ export const PERIOD = {
 } as const;
 
 export const PERIOD_MODE_MIN_DAYS = 1;
-export const PERIOD_MODE_MAX_DAYS = 15;
+// The length is hers to choose. The ceiling is only there so a forgotten mode
+// cannot hold streaks for ever; it is set high enough to cover post-natal
+// bleeding as well as a period, and is not a suggestion.
+export const PERIOD_MODE_MAX_DAYS = 60;
+// Above this the banner shows a bar instead of one moon per day, which would
+// no longer fit across the screen.
+const MOON_DOTS_MAX_DAYS = 15;
 export const PERIOD_MODE_DEFAULT_DAYS = 7;
 
 const DAY_MS = 86_400_000;
@@ -121,6 +127,34 @@ export function PeriodModeSheet({
     });
   };
 
+  // Hold a button to keep stepping. With a range of 1 to 60, reaching 40 one
+  // tap at a time would be thirty-three taps.
+  const repeatTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const stopRepeat = useCallback(() => {
+    if (repeatTimer.current) clearInterval(repeatTimer.current);
+    repeatTimer.current = null;
+  }, []);
+  const daysRef = useRef(days);
+  daysRef.current = days;
+  const startRepeat = (delta: number) => {
+    stopRepeat();
+    repeatTimer.current = setInterval(() => {
+      // Stop at either end. The button disables itself there, and a disabled
+      // button never reports the finger lifting.
+      const d = daysRef.current;
+      if ((delta > 0 && d >= PERIOD_MODE_MAX_DAYS) || (delta < 0 && d <= PERIOD_MODE_MIN_DAYS)) {
+        stopRepeat();
+        return;
+      }
+      step(delta);
+    }, 90);
+  };
+  // Never leave a timer running behind a closed sheet.
+  useEffect(() => {
+    if (!visible) stopRepeat();
+    return stopRepeat;
+  }, [visible, stopRepeat]);
+
   // The actual date is what someone is really deciding about.
   const endLabel = useMemo(() => {
     const d = new Date();
@@ -134,6 +168,10 @@ export function PeriodModeSheet({
   const stepButton = (delta: number, disabled: boolean, label: string) => (
     <TouchableOpacity
       onPress={() => step(delta)}
+      // With onLongPress set, releasing after a hold does not also fire onPress.
+      onLongPress={() => startRepeat(delta)}
+      delayLongPress={350}
+      onPressOut={stopRepeat}
       disabled={disabled}
       activeOpacity={0.7}
       accessibilityRole="button"
@@ -357,39 +395,58 @@ export function PeriodModeBanner({
             </TouchableOpacity>
           </View>
 
-          {/* One small moon per day: full for days behind, breathing for today,
-              an empty ring for the days still to come. */}
-          <View
-            accessible
-            accessibilityLabel={`Day ${day} of ${total}`}
-            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 10 }}
-          >
-            {Array.from({ length: total }, (_, i) => {
-              const n = i + 1;
-              if (n < day) {
-                return <View key={n} style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: PERIOD.moon }} />;
-              }
-              if (n === day) {
+          {total <= MOON_DOTS_MAX_DAYS ? (
+            <>
+            {/* One small moon per day: full for days behind, breathing for today,
+                an empty ring for the days still to come. */}
+            <View
+              accessible
+              accessibilityLabel={`Day ${day} of ${total}`}
+              style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, marginTop: 10 }}
+            >
+              {Array.from({ length: total }, (_, i) => {
+                const n = i + 1;
+                if (n < day) {
+                  return <View key={n} style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: PERIOD.moon }} />;
+                }
+                if (n === day) {
+                  return (
+                    <View key={n} style={{ width: 13, height: 13, alignItems: 'center', justifyContent: 'center' }}>
+                      <Animated.View style={{
+                        position: 'absolute', width: 13, height: 13, borderRadius: 6.5,
+                        backgroundColor: PERIOD.crescent,
+                        opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.5] }),
+                        transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
+                      }} />
+                      <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: PERIOD.crescent }} />
+                    </View>
+                  );
+                }
                 return (
-                  <View key={n} style={{ width: 13, height: 13, alignItems: 'center', justifyContent: 'center' }}>
-                    <Animated.View style={{
-                      position: 'absolute', width: 13, height: 13, borderRadius: 6.5,
-                      backgroundColor: PERIOD.crescent,
-                      opacity: glow.interpolate({ inputRange: [0, 1], outputRange: [0.18, 0.5] }),
-                      transform: [{ scale: glow.interpolate({ inputRange: [0, 1], outputRange: [1, 1.5] }) }],
-                    }} />
-                    <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: PERIOD.crescent }} />
-                  </View>
+                  <View key={n} style={{
+                    width: 9, height: 9, borderRadius: 4.5,
+                    borderWidth: 1, borderColor: 'rgba(147,165,220,0.45)',
+                  }} />
                 );
-              }
-              return (
-                <View key={n} style={{
-                  width: 9, height: 9, borderRadius: 4.5,
-                  borderWidth: 1, borderColor: 'rgba(147,165,220,0.45)',
-                }} />
-              );
-            })}
-          </View>
+              })}
+            </View>
+            </>
+          ) : (
+            // A long stay: one moon per day would not fit, so a single bar.
+            <View
+              accessible
+              accessibilityLabel={`Day ${day} of ${total}`}
+              style={{
+                height: 4, borderRadius: 2, marginTop: 12, overflow: 'hidden',
+                backgroundColor: 'rgba(147,165,220,0.20)',
+              }}
+            >
+              <View style={{
+                width: `${Math.min(100, (day / total) * 100)}%`,
+                height: '100%', borderRadius: 2, backgroundColor: PERIOD.crescent,
+              }} />
+            </View>
+          )}
         </LinearGradient>
       </BlurView>
     </Animated.View>
