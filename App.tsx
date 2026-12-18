@@ -15,6 +15,7 @@ import { useChallenges, ChallengeId } from './hooks/useChallenges';
 import { ChallengesModal } from './components/ChallengesModal';
 
 import { SettingsModal } from './components/SettingsModal';
+import { PeriodModeSheet, PeriodModeBanner } from './components/PeriodMode';
 import { PrayerHistoryModal } from './components/PrayerHistoryModal';
 import { DhikrScreen } from './components/DhikrScreen';
 import { QiblaScreen } from './components/QiblaScreen';
@@ -290,6 +291,8 @@ const REST_PERIOD_KEY = REST_PERIOD_STORAGE_KEY;
 const REST_HISTORY_KEY = REST_HISTORY_STORAGE_KEY;
 // 'YYYY-MM' of the last month Premium's free streak freezes were granted.
 const PREMIUM_FREEZE_GRANT_KEY = '@GrowPray:premiumFreezeGrantMonth';
+// 'female' | 'male'. Written by onboarding and by Settings.
+const GENDER_KEY = '@GrowPray:gender';
 const PRAYER_HISTORY_KEY = '@GrowPray:prayerHistory';
 const PRAYER_TIMING_LOG_KEY = '@GrowPray:prayerTimingLog';
 
@@ -514,407 +517,6 @@ function useRestPeriod() {
     endRestPeriod,
     getDaysRemaining,
   };
-}
-
-// Rest Period Selection Modal
-function RestPeriodModal({ 
-  visible, 
-  onClose, 
-  onConfirm,
-  currentStreak,
-}: { 
-  visible: boolean; 
-  onClose: () => void;
-  onConfirm: (days: number) => void;
-  currentStreak: number;
-}) {
-  const [selectedDays, setSelectedDays] = useState(5);
-  const MIN_DAYS = 1;
-  const MAX_DAYS = 10;
-
-  // Reset to the default each time it opens, so a cancelled pick doesn't
-  // silently persist into the next visit.
-  useEffect(() => {
-    if (visible) setSelectedDays(5);
-  }, [visible]);
-
-  const step = (delta: number) => {
-    setSelectedDays((d) => {
-      const next = Math.min(MAX_DAYS, Math.max(MIN_DAYS, d + delta));
-      if (next !== d) Haptics.selectionAsync();
-      return next;
-    });
-  };
-
-  // Showing the actual return date is more useful than echoing the number
-  // back - "ends Saturday" is what someone is really deciding about.
-  const endLabel = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + selectedDays);
-    return d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-  }, [selectedDays]);
-
-  const atMin = selectedDays <= MIN_DAYS;
-  const atMax = selectedDays >= MAX_DAYS;
-
-  return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <TouchableWithoutFeedback onPress={onClose}>
-      <View style={{
-        flex: 1,
-        backgroundColor: THEME.bgOverlay,
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 24,
-      }}>
-        <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-        <View style={{
-          backgroundColor: THEME.bg,
-          borderRadius: 28,
-          borderWidth: 1,
-          borderColor: 'rgba(147,165,220,0.16)',
-          paddingTop: 30,
-          paddingBottom: 22,
-          paddingHorizontal: 22,
-          width: '100%',
-          maxWidth: 360,
-        }}>
-          {/* Header */}
-          <View style={{ alignItems: 'center', marginBottom: 26 }}>
-            <View style={{
-              width: 62,
-              height: 62,
-              borderRadius: 31,
-              backgroundColor: THEME.restMuted,
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: 14,
-            }}>
-              <Image source={ICON_MOON} style={{ width: 30, height: 30 }} resizeMode="contain" />
-            </View>
-            <Text style={{
-              fontSize: 22,
-              fontWeight: '700',
-              color: THEME.text,
-              fontFamily: FONTS.display,
-            }}>
-              Rest Period
-            </Text>
-            <Text style={{
-              fontSize: 14,
-              lineHeight: 20,
-              color: THEME.textMuted,
-              textAlign: 'center',
-              marginTop: 8,
-              paddingHorizontal: 6,
-            }}>
-              Step away without losing what you've built.
-            </Text>
-          </View>
-
-          {/* Duration stepper - a big legible numeral beats ten cramped chips,
-              and scales to any range without a wrapped grid. */}
-          <View style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            backgroundColor: 'rgba(255,255,255,0.03)',
-            borderRadius: 22,
-            borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.06)',
-            paddingVertical: 18,
-            paddingHorizontal: 18,
-          }}>
-            <TouchableOpacity
-              onPress={() => step(-1)}
-              disabled={atMin}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 26,
-                backgroundColor: atMin ? 'rgba(255,255,255,0.03)' : THEME.restMuted,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: atMin ? 0.4 : 1,
-              }}
-            >
-              <MaterialCommunityIcons name="minus" size={24} color={atMin ? THEME.textSecondary : THEME.rest} />
-            </TouchableOpacity>
-
-            <View style={{ alignItems: 'center', minWidth: 110 }}>
-              <Text style={{
-                fontSize: 46,
-                lineHeight: 52,
-                fontWeight: '700',
-                color: THEME.text,
-                fontFamily: FONTS.display,
-              }}>
-                {selectedDays}
-              </Text>
-              <Text style={{ fontSize: 13, color: THEME.textMuted, marginTop: 2 }}>
-                {selectedDays === 1 ? 'day' : 'days'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={() => step(1)}
-              disabled={atMax}
-              activeOpacity={0.7}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 26,
-                backgroundColor: atMax ? 'rgba(255,255,255,0.03)' : THEME.restMuted,
-                alignItems: 'center',
-                justifyContent: 'center',
-                opacity: atMax ? 0.4 : 1,
-              }}
-            >
-              <MaterialCommunityIcons name="plus" size={24} color={atMax ? THEME.textSecondary : THEME.rest} />
-            </TouchableOpacity>
-          </View>
-
-          <Text style={{
-            fontSize: 14,
-            color: THEME.rest,
-            textAlign: 'center',
-            marginTop: 16,
-            fontWeight: '600',
-          }}>
-            Back on {endLabel}
-          </Text>
-
-          {/* What actually happens - the old copy only mentioned streaks,
-              but notifications are paused too (see useNotifications). */}
-          <View style={{ marginTop: 22, gap: 12 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <MaterialCommunityIcons name="shield-check" size={19} color={THEME.rest} />
-              <Text style={{ fontSize: 14, color: 'rgba(232,224,214,0.62)', flex: 1 }}>
-                {currentStreak > 0
-                  ? `Your ${currentStreak}-day streak stays frozen`
-                  : 'Your streaks stay frozen'}
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <MaterialCommunityIcons name="bell-off-outline" size={19} color={THEME.rest} />
-              <Text style={{ fontSize: 14, color: 'rgba(232,224,214,0.62)', flex: 1 }}>
-                Prayer reminders pause until you're back
-              </Text>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <MaterialCommunityIcons name="sprout-outline" size={19} color={THEME.rest} />
-              <Text style={{ fontSize: 14, color: 'rgba(232,224,214,0.62)', flex: 1 }}>
-                Your garden waits for you
-              </Text>
-            </View>
-          </View>
-
-          {/* Buttons */}
-          <View style={{ flexDirection: 'row', gap: 12, marginTop: 26 }}>
-            <TouchableOpacity
-              onPress={onClose}
-              activeOpacity={0.7}
-              style={{
-                flex: 1,
-                paddingVertical: 16,
-                borderRadius: 16,
-                backgroundColor: 'rgba(255,255,255,0.04)',
-              }}
-            >
-              <Text style={{
-                color: THEME.textSecondary,
-                fontSize: 16,
-                fontWeight: '600',
-                textAlign: 'center',
-              }}>
-                Cancel
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                onConfirm(selectedDays);
-                onClose();
-              }}
-              activeOpacity={0.85}
-              style={{
-                flex: 1.25,
-                paddingVertical: 16,
-                borderRadius: 16,
-                backgroundColor: THEME.rest,
-              }}
-            >
-              <Text style={{
-                color: '#0f1526',
-                fontSize: 16,
-                fontWeight: '700',
-                textAlign: 'center',
-              }}>
-                Start Rest
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        </TouchableWithoutFeedback>
-      </View>
-      </TouchableWithoutFeedback>
-    </Modal>
-  );
-}
-
-// Rest Overlay - Shows when in rest mode (non-blocking bottom banner)
-function RestOverlay({
-  daysRemaining,
-  totalDays,
-  onEndRest
-}: {
-  daysRemaining: number;
-  totalDays: number;
-  onEndRest: () => void;
-}) {
-  // How far through the rest we are. Guarded because totalDays comes from
-  // stored dates and a same-day rest would divide by zero.
-  const elapsed = Math.max(0, totalDays - daysRemaining);
-  const progress = totalDays > 0 ? Math.min(1, Math.max(0, elapsed / totalDays)) : 0;
-
-  // Ending a rest used to unmount the banner on the same tick as the tap, so it
-  // simply blinked out under the user's finger. Let it settle and fade first,
-  // then tell the parent - which is what actually removes it.
-  const exitAnim = useRef(new Animated.Value(0)).current;
-  const exitingRef = useRef(false);
-
-  const handleEnd = useCallback(() => {
-    if (exitingRef.current) return;   // ignore a second tap mid-animation
-    exitingRef.current = true;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    // Kept short: the parent fades the prayer/tab bars back in straight after
-    // this finishes, and the two together want to read as one motion rather
-    // than two separate beats.
-    Animated.timing(exitAnim, {
-      toValue: 1,
-      duration: 190,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: true,
-    }).start(() => onEndRest());
-  }, [exitAnim, onEndRest]);
-
-  return (
-    // Positioning is the caller's job - this sits inside the bottom bar area so
-    // it occupies exactly the space the prayer/tab bars leave empty during a
-    // rest. Anchoring it here rather than in the content area above is what
-    // keeps it at the bottom of the screen instead of floating mid-air.
-    <Animated.View style={{
-      alignItems: 'center',
-      paddingHorizontal: 16,
-      opacity: exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }),
-      transform: [
-        { scale: exitAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0.96] }) },
-        { translateY: exitAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 8] }) },
-      ],
-    }}>
-      {/* Same liquid-glass treatment as the prayer bar - this banner sits on
-          screen for days, so it should read as part of the app's chrome
-          rather than a flat panel dropped on top of it. */}
-      <BlurView intensity={40} tint="dark" style={{
-        borderRadius: 22,
-        overflow: 'hidden',
-        width: '100%',
-      }}>
-        <LinearGradient
-          colors={['rgba(147,165,220,0.16)', 'rgba(147,165,220,0.06)', 'rgba(147,165,220,0.12)']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={{
-            borderRadius: 22,
-            borderWidth: 1,
-            borderColor: 'rgba(147,165,220,0.22)',
-            paddingVertical: 14,
-            paddingHorizontal: 16,
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-            <View style={{
-              width: 40,
-              height: 40,
-              borderRadius: 20,
-              backgroundColor: 'rgba(147,165,220,0.16)',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginRight: 12,
-            }}>
-              <Image source={ICON_MOON} style={{ width: 22, height: 22 }} resizeMode="contain" />
-            </View>
-
-            <View style={{ flex: 1 }}>
-              <Text style={{
-                color: THEME.text,
-                fontWeight: '700',
-                fontSize: 16,
-                fontFamily: FONTS.display,
-              }}>
-                Resting
-              </Text>
-              <Text style={{ color: 'rgba(232,224,214,0.58)', fontSize: 12.5, marginTop: 2 }}>
-                {daysRemaining === 0
-                  ? 'Back tomorrow'
-                  : `${daysRemaining} ${daysRemaining === 1 ? 'day' : 'days'} to go`}
-                {' · streak frozen'}
-              </Text>
-            </View>
-
-            <TouchableOpacity
-              onPress={handleEnd}
-              activeOpacity={0.7}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              style={{
-                // Solid fill, dark text - not light text on a barely-there
-                // pill. This banner sits on the live garden behind it, and a
-                // light-blue label on a near-transparent chip over a blurred
-                // glass panel that's ALSO tinted light blue washed out
-                // completely against a bright daytime sky. Same fix as the
-                // "Start Rest" button below: guarantee contrast with a solid
-                // background instead of relying on whatever's behind the blur.
-                backgroundColor: THEME.rest,
-                paddingHorizontal: 14,
-                paddingVertical: 9,
-                borderRadius: 12,
-                marginLeft: 10,
-              }}
-            >
-              <Text style={{ color: '#0f1526', fontSize: 13, fontWeight: '700' }}>End</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Progress through the rest - turns an abstract countdown into
-              something you can see shrinking. */}
-          {totalDays > 0 && (
-            <View style={{
-              height: 4,
-              borderRadius: 2,
-              backgroundColor: 'rgba(255,255,255,0.08)',
-              marginTop: 12,
-              overflow: 'hidden',
-            }}>
-              <View style={{
-                width: `${progress * 100}%`,
-                height: '100%',
-                borderRadius: 2,
-                backgroundColor: THEME.rest,
-              }} />
-            </View>
-          )}
-        </LinearGradient>
-      </BlurView>
-    </Animated.View>
-  );
 }
 
 // Top Info Bar - clean minimal: stats row + next prayer line
@@ -3142,6 +2744,21 @@ function AppInner() {
 
   const appMountTime = useRef(Date.now());
   const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null); // null = loading
+  // Asked once in onboarding, changeable in Settings. It decides one thing:
+  // whether Period Mode is offered. Stored on the phone only - it is never
+  // passed to analytics. null = not answered (anyone who installed before the
+  // question existed).
+  const [gender, setGender] = useState<'female' | 'male' | null>(null);
+  useEffect(() => {
+    if (showOnboarding !== false) return;
+    AsyncStorage.getItem(GENDER_KEY)
+      .then((v) => setGender(v === 'female' || v === 'male' ? v : null))
+      .catch(() => {});
+  }, [showOnboarding]);
+  const handleSetGender = useCallback(async (value: 'female' | 'male') => {
+    setGender(value);
+    await AsyncStorage.setItem(GENDER_KEY, value).catch(() => {});
+  }, []);
   const [showPreparing, setShowPreparing] = useState(false);
   const [gardenRendered, setGardenRendered] = useState(false);
   // Garden starts invisible when coming from onboarding; fades in after PreparingScreen
@@ -4170,12 +3787,10 @@ function AppInner() {
     }).start();
   }, []);
   
-  // Resting hides the bottom tab bar, so any tab other than the garden becomes
-  // a dead end - no tab bar to leave with, and the settings page paints over
-  // the RestOverlay because it renders later in the tree. Starting a rest from
-  // Settings therefore trapped the user on that page. Leaving is the only
-  // sensible outcome, so send them back to the garden where the overlay (and
-  // its "End Early" button) is actually visible.
+  // Period Mode is started from Settings, but its banner (and the End button)
+  // lives on the garden. Send the user there when it begins so they see it
+  // take effect. The tab bar stays live throughout, so dhikr, the shop and
+  // Settings are all still reachable for the days it runs.
   useEffect(() => {
     if (isResting) setActiveTab('garden');
   }, [isResting]);
@@ -4653,8 +4268,8 @@ function AppInner() {
         }}
       />
       
-      {/* Rest Period Modal */}
-      <RestPeriodModal
+      {/* Period Mode sheet */}
+      <PeriodModeSheet
         visible={showRestModal}
         onClose={() => setShowRestModal(false)}
         onConfirm={(days) => startRestPeriod(days, prayerState.streaks)}
@@ -5920,7 +5535,10 @@ function AppInner() {
               onOpenPaywall={openPaywallFromSettings}
               onRestorePurchases={premium.restorePurchases}
               onResetProgress={noopResetProgress}
-              onRest={() => setShowRestModal(true)}
+              // Period Mode is only offered to sisters.
+              onRest={gender === 'female' ? () => setShowRestModal(true) : undefined}
+              gender={gender}
+              onChangeGender={handleSetGender}
               onDebug={() => setShowDebugModal(true)}
               onReplayTutorial={() => { setActiveTab('garden'); setTimeout(() => tutorial.replay(), 400); }}
               monthlyPriceLabel={premium.prices.monthly}
@@ -6066,38 +5684,52 @@ function AppInner() {
           </TouchableOpacity>
         )}
 
-        {activeTab === 'garden' && !screenshotChromeHidden && !prayerState.loading && prayerState.timings && (
-          <Animated.View
-            pointerEvents={isResting ? 'none' : 'auto'}
-            style={{
-              opacity: restChromeReveal,
-              transform: [{ translateY: restChromeReveal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
-            }}
-          >
-            <FloatingPrayerBar
-              timings={prayerState.timings}
-              nextPrayer={displayNextPrayer}
-              completedPrayers={prayerState.completedPrayers}
-              onTogglePrayer={handleTogglePrayerWithChallenges}
-              getPrayerWindowStatus={displayGetPrayerWindowStatus}
-              getMinutesLeftInWindow={prayerState.getMinutesLeftInWindow}
-              debugPrayersUnlocked={debugPrayersUnlocked}
-            />
-          </Animated.View>
+        {/* Prayer bar - or, during Period Mode, the banner that stands in for
+            it. The bar stays mounted (invisible, untouchable) underneath so the
+            slot keeps its height and the garden never shifts when the mode
+            starts or ends. */}
+        {activeTab === 'garden' && !screenshotChromeHidden && (isResting || (!prayerState.loading && prayerState.timings)) && (
+          <View>
+            {!prayerState.loading && prayerState.timings ? (
+              <Animated.View
+                pointerEvents={isResting ? 'none' : 'auto'}
+                style={{
+                  opacity: restChromeReveal,
+                  transform: [{ translateY: restChromeReveal.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }],
+                }}
+              >
+                <FloatingPrayerBar
+                  timings={prayerState.timings}
+                  nextPrayer={displayNextPrayer}
+                  completedPrayers={prayerState.completedPrayers}
+                  onTogglePrayer={handleTogglePrayerWithChallenges}
+                  getPrayerWindowStatus={displayGetPrayerWindowStatus}
+                  getMinutesLeftInWindow={prayerState.getMinutesLeftInWindow}
+                  debugPrayersUnlocked={debugPrayersUnlocked}
+                />
+              </Animated.View>
+            ) : (
+              <View style={{ height: 104 }} />
+            )}
+            {isResting && restPeriod && (
+              <View
+                pointerEvents="box-none"
+                style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center' }}
+              >
+                <PeriodModeBanner
+                  startDate={restPeriod.startDate}
+                  endDate={restPeriod.endDate}
+                  onEnd={endRestPeriod}
+                />
+              </View>
+            )}
+          </View>
         )}
 
-        {/* Bottom Tab Bar - never unmounted (see note above, and the Screenshot
-            Mode note): it holds the layout steady during a rest and stays the
-            only route back to Settings. Touch is detached while resting. */}
-        <Animated.View
-          pointerEvents={isResting ? 'none' : 'auto'}
-          style={{
-            opacity: (screenshotChromeHidden && activeTab === 'garden')
-              ? 0.01
-              : restChromeReveal,
-            transform: [{ translateY: restChromeReveal.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }],
-          }}
-        >
+        {/* Bottom Tab Bar - never unmounted, and live during Period Mode too:
+            there are several days in it, and dhikr, du'a, the shop and Settings
+            are all still hers to use. */}
+        <View style={{ opacity: (screenshotChromeHidden && activeTab === 'garden') ? 0.01 : 1 }}>
           <BottomTabBar
             activeTab={activeTab}
             onTabChange={(tab) => {
@@ -6105,28 +5737,7 @@ function AppInner() {
             }}
             challengeClaimable={challengesHook.totalClaimable}
           />
-        </Animated.View>
-
-        {/* Rest banner - laid over the (invisible) bars rather than above them,
-            so it reads as sitting at the bottom of the screen and there is no
-            empty gap beneath it. The bars stay mounted underneath purely to
-            hold this height steady, so ending a rest never shifts the garden. */}
-        {isResting && (
-          <View
-            pointerEvents="box-none"
-            style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'center' }}
-          >
-            <RestOverlay
-              daysRemaining={getDaysRemaining()}
-              totalDays={restPeriod
-                ? Math.max(1, Math.round(
-                    (new Date(restPeriod.endDate).getTime() - new Date(restPeriod.startDate).getTime())
-                    / 86400000))
-                : 0}
-              onEndRest={endRestPeriod}
-            />
-          </View>
-        )}
+        </View>
       </SafeAreaView>
 
 

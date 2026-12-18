@@ -28,6 +28,7 @@ import { track } from '../hooks/analytics';
 import { type ReviewMoment } from '../lib/reviewPrompt';
 import { containsProfanity } from '../lib/nameFilter';
 import { openPrayerWindow } from '../lib/prayerCalc';
+import { PeriodMoon, PERIOD } from './PeriodMode';
 import { FONTS } from '../theme/typography';
 import { GardenGrowthPreview } from './GardenGrowthPreview';
 import { GardenScaleShowcase } from './GardenScaleShowcase';
@@ -73,6 +74,10 @@ const BLOCKERS_KEY = '@GrowPray:onboardingBlockers';
 const ROUTINE_KEY = '@GrowPray:onboardingRoutine';
 const SOURCE_KEY = '@GrowPray:onboardingSource';
 const SUPPORT_KEY = '@GrowPray:onboardingSupportStyle';
+// 'female' | 'male'. The one onboarding answer the app reads afterwards: it
+// decides whether Period Mode is offered (App.tsx reads the same key). Like
+// every answer here it stays on the phone and is never sent to analytics.
+const GENDER_KEY = '@GrowPray:gender';
 // The planted niyyah: { goalId, text, name, plantedAt }
 const NIYYAH_KEY = '@GrowPray:niyyah';
 // Set when the user plants their seed - App.tsx consumes it after onboarding
@@ -135,6 +140,8 @@ type InsightCard = {
   body: string;
   icon: IconName;
   bullets?: string[];
+  /** 'period' swaps the gold medallion for Period Mode's moon and moonlight accents. */
+  variant?: 'period';
 };
 
 const STEPS: Step[] = [
@@ -219,7 +226,23 @@ const STEPS: Step[] = [
   // 6 - Name input (privacy reassurance folded in, where the anxiety lives)
   { kind: 'nameInput', title: 'What should we call you?', body: 'Your name appears in one place that matters - your intention.', cta: 'Next', placeholder: 'Your name' },
 
-  // 7 - Niyyah (goal select; pays off at the planting step)
+  // 7 - Brother or sister. Sits with the name because both are "about you",
+  //     and a sister's answer is followed by the Period Mode card (the third
+  //     insight card) before the flow carries on to the niyyah. A brother goes
+  //     straight on and never sees it.
+  {
+    kind: 'singleSelect',
+    key: GENDER_KEY,
+    title: 'Are you a brother or a sister?',
+    subtitle: 'So Grow Pray only shows you what applies to you. This stays on your phone.',
+    cta: 'Next',
+    options: [
+      { value: 'female', label: "I'm a sister",  icon: 'gender-female' },
+      { value: 'male',   label: "I'm a brother", icon: 'gender-male' },
+    ],
+  },
+
+  // 8 - Niyyah (goal select; pays off at the planting step)
   {
     kind: 'singleSelect',
     key: GOAL_KEY,
@@ -235,26 +258,26 @@ const STEPS: Step[] = [
     ],
   },
 
-  // 8 - Personalised summary (pulls from answers)
+  // 9 - Personalised summary (pulls from answers)
   { kind: 'summary', cta: 'Set up my prayer times' },
 
-  // 9 - Madhab (must precede showing times - changes Asr calculation)
+  // 10 - Madhab (must precede showing times - changes Asr calculation)
   { kind: 'madhab' },
 
-  // 10 - Location (priming kept; on grant the same card shows live times)
+  // 11 - Location (priming kept; on grant the same card shows live times)
   { kind: 'locationPermission' },
 
-  // 11 - Notifications (primed with the user's actual next prayer)
+  // 12 - Notifications (primed with the user's actual next prayer)
   { kind: 'notificationPermission' },
 
-  // 12 - Plant your niyyah (the commitment moment - no premium messaging
+  // 13 - Plant your niyyah (the commitment moment - no premium messaging
   //      before it, and no commercial screen may ever reference it)
   { kind: 'niyyahPlanting' },
 
-  // 13 - First prayer (adaptive: runs the core loop once, for real)
+  // 14 - First prayer (adaptive: runs the core loop once, for real)
   { kind: 'firstPrayer' },
 
-  // 14 - The other half of the app. Until here everything has been prayer
+  // 15 - The other half of the app. Until here everything has been prayer
   //      tracking; the Qur'an and hadith readers were never mentioned, so the
   //      paywall's "Annotate verses" landed with no context at all. Placed
   //      after the niyyah and the first prayer (nothing commercial may precede
@@ -262,17 +285,19 @@ const STEPS: Step[] = [
   //      with real scripture a screen before it is claimed.
   { kind: 'reflections' },
 
-  // 15 - The offer (single paywall; opens with what's free forever)
+  // 16 - The offer (single paywall; opens with what's free forever)
   { kind: 'paywall' },
 
-  // 16 - The honest second look (soft decline screen; conveniences only,
+  // 17 - The honest second look (soft decline screen; conveniences only,
   //      never religious content)
   { kind: 'freeWarning' },
 ];
 const TOTAL_STEPS = STEPS.length;
 // Empathy select steps that produce an insight card (indices 2 and 5)
-const INSIGHT_STEP_INDICES = [2, 5];
-const TRUE_TOTAL = STEPS.length + INSIGHT_STEP_INDICES.length; // 17 steps + 2 insights = 19
+// Steps that can be followed by an insight card (indices 2, 5 and 7). The
+// third is the Period Mode card, which only a sister sees.
+const GENDER_STEP_INDEX = 7;
+const INSIGHT_STEP_INDICES = [2, 5, GENDER_STEP_INDEX];
 
 // The display-name profanity check lives in lib/nameFilter.ts (unit tested).
 
@@ -550,6 +575,9 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   const isInsightShowing = Boolean(insightCard);
   const currentStepKind = currentStep?.kind ?? 'unknown';
   useEffect(() => {
+    // The Period Mode card is only ever shown to a sister, so reporting that it
+    // was viewed would report her answer. It is the one screen left out.
+    if (isInsightShowing && step === GENDER_STEP_INDEX) return;
     track('onboarding_step_viewed', {
       step_index: step,
       step_kind: currentStepKind,
@@ -586,7 +614,12 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   if (!currentStep) return null;
 
   // Visual position accounts for insight cards already passed + whether one is showing now
-  const insightsPassed = INSIGHT_STEP_INDICES.filter(i => step > i).length;
+  // The Period Mode card only exists for a sister, so it only counts towards
+  // the progress bar for her: 18 steps + 2 insight cards, or + 3.
+  const isSister = singleSelections[GENDER_KEY] === 'female';
+  const countedInsights = INSIGHT_STEP_INDICES.filter(i => i !== GENDER_STEP_INDEX || isSister);
+  const TRUE_TOTAL = STEPS.length + countedInsights.length;
+  const insightsPassed = countedInsights.filter(i => step > i).length;
   const visualStep = step + 1 + insightsPassed + (insightCard ? 1 : 0);
 
   const animateToStep = (nextStep: number, clearInsightOnComplete = false) => {
@@ -684,6 +717,23 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   };
 
   const buildInsightForStep = (targetStep: Step): InsightCard | null => {
+    // ── Brother or sister -> Period Mode, for sisters only ───────────────────
+    if (targetStep.kind === 'singleSelect' && targetStep.key === GENDER_KEY) {
+      if (singleSelections[GENDER_KEY] !== 'female') return null;
+      return {
+        variant: 'period',
+        icon: 'moon-waning-crescent',
+        title: "For the days you're not praying.",
+        body: 'Grow Pray has Period Mode. Switch it on when your period starts and nothing you have built is touched while you rest.',
+        bullets: [
+          'Your streaks are held exactly where they are',
+          'Prayer reminders go quiet',
+          "Your garden doesn't fade",
+          "It's in Settings whenever you need it",
+        ],
+      };
+    }
+
     // ── Routine / relationship with salah ─────────────────────────────────────
     if ((targetStep.kind === 'singleSelect' || targetStep.kind === 'empathySelect') && targetStep.key === ROUTINE_KEY) {
       const selected = singleSelections[ROUTINE_KEY];
@@ -1005,8 +1055,15 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
     if (insightCard) {
       // ── Insight card - responds to what the user just told us ────────────────
       return (
-        <View style={styles.insightCardNew}>
-          {/* Layered hero - radial gold glow + faint starfield + glass medallion icon */}
+        <View style={[styles.insightCardNew, insightCard.variant === 'period' && styles.periodCard]}>
+          {insightCard.variant === 'period' ? (
+            // Period Mode's own emblem - the same moon as the sheet and banner
+            // she will meet later, so the feature is recognisable on sight.
+            <View style={[styles.insightHero, styles.periodHero]}>
+              <PeriodMoon size={150} />
+            </View>
+          ) : (
+          /* Layered hero - radial gold glow + faint starfield + glass medallion icon */
           <View style={styles.insightHero}>
             <View style={styles.insightGlowOuter} />
             <View style={styles.insightGlowInner} />
@@ -1016,6 +1073,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
               <MaterialCommunityIcons name={insightCard.icon} size={40} color="#f0c27a" />
             </View>
           </View>
+          )}
           <View style={styles.insightBody}>
             <Text style={styles.insightTitle}>{insightCard.title}</Text>
             <Text style={styles.insightBodyText}>{insightCard.body}</Text>
@@ -1026,8 +1084,8 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
                     key={bullet}
                     style={[styles.insightCheckRow, i > 0 && styles.insightCheckDivider]}
                   >
-                    <View style={styles.insightCheckBadge}>
-                      <MaterialCommunityIcons name="check" size={13} color="#1a0f00" />
+                    <View style={[styles.insightCheckBadge, insightCard.variant === 'period' && styles.periodCheckBadge]}>
+                      <MaterialCommunityIcons name="check" size={13} color={insightCard.variant === 'period' ? PERIOD.ink : '#1a0f00'} />
                     </View>
                     <Text style={styles.insightCheckText}>{bullet}</Text>
                   </View>
@@ -2147,6 +2205,13 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(217,167,95,0.18)',
     overflow: 'hidden',
   },
+  // Period Mode card: moonlight in place of gold.
+  periodCard: { borderColor: 'rgba(147,165,220,0.24)' },
+  periodHero: {
+    borderBottomColor: 'rgba(147,165,220,0.16)',
+    backgroundColor: 'rgba(147,165,220,0.07)',
+  },
+  periodCheckBadge: { backgroundColor: '#93a5dc' },
   insightHero: {
     height: 168,
     alignItems: 'center',

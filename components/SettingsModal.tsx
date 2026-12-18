@@ -54,6 +54,9 @@ interface SettingsModalProps {
   // Page mode (used when rendered as a full tab instead of a modal)
   asPage?: boolean;
   onRest?: () => void;
+  /** 'female' | 'male', or null if never answered. Decides whether Period Mode is offered. */
+  gender?: 'female' | 'male' | null;
+  onChangeGender?: (value: 'female' | 'male') => void;
   onDebug?: () => void;
   onReplayTutorial?: () => void;
   /** Monthly price in the user's own currency; falls back to the USD constant. */
@@ -113,6 +116,8 @@ export const SettingsModal = memo(function SettingsModal({
   onResetProgress,
   asPage,
   onRest,
+  gender,
+  onChangeGender,
   onDebug,
   onReplayTutorial,
   monthlyPriceLabel,
@@ -358,22 +363,51 @@ export const SettingsModal = memo(function SettingsModal({
         </View>
       </View>
 
-      {/* ── TOOLS (page only) ─────────────────────────────── */}
-      {asPage && onRest && (
+      {/* ── ABOUT YOU (page only) ─────────────────────────── */}
+      {asPage && onChangeGender && (
         <>
-          <SectionLabel label="TOOLS" />
+          <SectionLabel label="ABOUT YOU" />
           <View style={s.groupCard}>
-            <TouchableOpacity style={s.settingsRow} onPress={onRest} activeOpacity={0.7}>
-              {/* Moonlight, matching the RestOverlay this row opens. */}
-              <View style={[s.rowIconBg, { backgroundColor: 'rgba(147,165,220,0.14)' }]}>
-                <MaterialCommunityIcons name="weather-night" size={18} color="#93a5dc" />
+            <View style={s.calcDescRow}>
+              <Text style={[s.calcDescBody, { marginBottom: 12 }]}>
+                Sisters get Period Mode, for the days they're not praying. This stays on your phone.
+              </Text>
+              <View style={s.segmentRow}>
+                <TouchableOpacity
+                  onPress={() => { Haptics.selectionAsync(); onChangeGender('female'); }}
+                  style={[s.segmentBtn, gender === 'female' && s.segmentActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: gender === 'female' }}
+                >
+                  <Text style={[s.segmentText, gender === 'female' && s.segmentTextActive]}>Sister</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => { Haptics.selectionAsync(); onChangeGender('male'); }}
+                  style={[s.segmentBtn, gender === 'male' && s.segmentActive]}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: gender === 'male' }}
+                >
+                  <Text style={[s.segmentText, gender === 'male' && s.segmentTextActive]}>Brother</Text>
+                </TouchableOpacity>
               </View>
-              <View style={s.rowBody}>
-                <Text style={s.rowLabel}>Rest Period</Text>
-                <Text style={s.rowHint}>Pause garden decay temporarily</Text>
-              </View>
-              <MaterialCommunityIcons name="chevron-right" size={20} color="#374151" />
-            </TouchableOpacity>
+            </View>
+
+            {onRest && (
+              <>
+                <View style={s.groupDivider} />
+                <TouchableOpacity style={s.settingsRow} onPress={onRest} activeOpacity={0.7}>
+                  {/* Moonlight, matching the Period Mode sheet this row opens. */}
+                  <View style={[s.rowIconBg, { backgroundColor: 'rgba(147,165,220,0.14)' }]}>
+                    <MaterialCommunityIcons name="moon-waning-crescent" size={18} color="#93a5dc" />
+                  </View>
+                  <View style={s.rowBody}>
+                    <Text style={s.rowLabel}>Period Mode</Text>
+                    <Text style={s.rowHint}>Hold your streaks, reminders and garden</Text>
+                  </View>
+                  <MaterialCommunityIcons name="chevron-right" size={20} color="#374151" />
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </>
       )}
