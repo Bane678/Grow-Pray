@@ -97,3 +97,9 @@ test('day numbers advance by one per day across a whole year, including DST chan
     previous = n;
   }
 });
+
+test('a prayer made up late is still missed on time: it does not keep the streak', () => {
+  // Dhuhr was made up after its window, so it sits in `madeUp`, not `prayers`.
+  const saved = { date: at(2026, 12, 17).toDateString(), prayers: ['Fajr', 'Asr', 'Maghrib', 'Isha'], madeUp: ['Dhuhr'] };
+  assert.deepEqual(detectMissedPrayers(saved, at(2026, 12, 18, 9)), ['Dhuhr']);
+});

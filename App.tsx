@@ -334,6 +334,19 @@ function dhikrDayKey(): string {
 }
 
 const XP_ON_TIME = 5;      // XP for completing during active window
+// XP for a prayer made up after its window closed. Flat: no Jumu'ah bonus, no
+// consistency multiplier, no boost, no coins, no streak, no challenge progress.
+//
+// Why 2. It has to be worth recording, yet never a substitute for praying on
+// time. Modelled against the real recovery schedule:
+//   - all five on time:        25 XP/day, free garden full on day 5
+//   - three on time, two left: 15 XP/day, day 7
+//   - all five made up at 2:   10 XP/day, day 11  (at 3 it was day 7 - level
+//     with someone who prayed three on time, which is too generous; at 1 it
+//     was day 21, where making up five prayers is worth one prayed on time)
+// So a made-up prayer is 40% of an on-time one before bonuses, and under 20%
+// for someone on a long run, whose on-time prayers are multiplied up to 2x.
+const XP_MADE_UP = 2;
 const JUMMAH_XP_BONUS = 3; // Extra XP per prayer on Fridays (Jummah blessing)
 
 // Coin rewards
@@ -1077,6 +1090,7 @@ function FloatingPrayerBar({
   timings,
   nextPrayer,
   completedPrayers,
+  madeUpPrayers,
   onTogglePrayer,
   getPrayerWindowStatus,
   getMinutesLeftInWindow,
@@ -1085,6 +1099,8 @@ function FloatingPrayerBar({
   timings: Record<string, string> | null;
   nextPrayer: string | null;
   completedPrayers: Set<string>;
+  /** Logged after the window closed. Shown in amber, apart from on-time green. */
+  madeUpPrayers: Set<string>;
   onTogglePrayer: (prayer: string) => void;
   getPrayerWindowStatus: (prayer: string) => 'active' | 'missed' | 'upcoming';
   getMinutesLeftInWindow?: (prayer: string) => number | null;
@@ -1126,8 +1142,11 @@ function FloatingPrayerBar({
               const status = getPrayerStatus(prayer);
               const isCompleted = status === 'completed';
               const isActive = status === 'active';
-              const isMissed = status === 'missed';
-              const canTap = debugPrayersUnlocked || isActive || isCompleted;
+              const isMadeUp = !isCompleted && madeUpPrayers.has(prayer);
+              // Missed and not yet made up. Still tappable: that is how a
+              // prayer is logged as made up.
+              const isMissed = status === 'missed' && !isMadeUp;
+              const canTap = debugPrayersUnlocked || isActive || isCompleted || isMissed;
 
               // The prayer the countdown above is actually counting down to.
               // Without this it looked identical to every other future prayer,
@@ -1146,12 +1165,14 @@ function FloatingPrayerBar({
 
               let ringColor = 'rgba(255,255,255,0.08)';
               if (isCompleted) ringColor = THEME.success;
+              else if (isMadeUp) ringColor = 'rgba(251,191,36,0.60)';
               else if (isActive) ringColor = activeColor;
               else if (isMissed) ringColor = 'rgba(239, 68, 68, 0.5)';
               else if (isNext) ringColor = 'rgba(165,180,252,0.60)';
 
               let textColor = 'rgba(255,255,255,0.4)';
               if (isCompleted) textColor = THEME.success;
+              else if (isMadeUp) textColor = THEME.coin;
               else if (isActive) textColor = '#fff';
               else if (isMissed) textColor = THEME.danger;
               else if (isNext) textColor = THEME.upNext;
@@ -1206,6 +1227,25 @@ function FloatingPrayerBar({
                         <MaterialCommunityIcons name="check" size={10} color="#fff" />
                       </View>
                     )}
+                    {/* Made up after its time: amber, with a "caught up" mark
+                        rather than the on-time tick. */}
+                    {isMadeUp && (
+                      <View style={{
+                        position: 'absolute',
+                        bottom: -2,
+                        right: -2,
+                        backgroundColor: THEME.coin,
+                        borderRadius: 8,
+                        width: 16,
+                        height: 16,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        borderWidth: 1.5,
+                        borderColor: 'rgba(15,21,38,0.8)',
+                      }}>
+                        <MaterialCommunityIcons name="restore" size={11} color="#0f1526" />
+                      </View>
+                    )}
                   </TouchableOpacity>
 
                   <Text style={{
@@ -1224,6 +1264,7 @@ function FloatingPrayerBar({
                       fontSize: 10,
                       fontWeight: '700',
                       color: isCompleted ? 'rgba(74,222,128,0.7)'
+                        : isMadeUp ? 'rgba(251,191,36,0.75)'
                         : isUrgent ? THEME.urgent
                         : isActive ? 'rgba(232,168,124,0.9)'
                         : isNext ? 'rgba(165,180,252,0.90)'
@@ -1233,7 +1274,7 @@ function FloatingPrayerBar({
                       {/* In the closing minutes the start time is the least
                           useful thing on screen - how long is left is what the
                           user actually needs. */}
-                      {isUrgent ? `${Math.max(1, minutesLeft as number)}m left` : formatTime12h(timings[prayer])}
+                      {isMadeUp ? 'made up' : isUrgent ? `${Math.max(1, minutesLeft as number)}m left` : formatTime12h(timings[prayer])}
                     </Text>
                   )}
 
@@ -1479,25 +1520,29 @@ function RewardToast({ xp, baseXp, multiplier, coins, visible, onComplete }: {
           </Text>
         )}
 
-        {/* Thin divider */}
-        <View style={{
-          width: 40,
-          height: 1,
-          backgroundColor: 'rgba(232, 224, 214, 0.1)',
-          marginVertical: 6,
-        }} />
+        {coins > 0 && (
+          <>
+          {/* Thin divider */}
+          <View style={{
+            width: 40,
+            height: 1,
+            backgroundColor: 'rgba(232, 224, 214, 0.1)',
+            marginVertical: 6,
+          }} />
 
-        {/* Coins - compact secondary line */}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-          <Text style={{
-            fontSize: 13,
-            fontWeight: '700',
-            color: '#fbbf24',
-          }}>
-            +{coins}
-          </Text>
-          <Image source={ICON_COIN} style={{ width: 13, height: 13 }} resizeMode="contain" />
-        </View>
+          {/* Coins - compact secondary line */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Text style={{
+              fontSize: 13,
+              fontWeight: '700',
+              color: '#fbbf24',
+            }}>
+              +{coins}
+            </Text>
+            <Image source={ICON_COIN} style={{ width: 13, height: 13 }} resizeMode="contain" />
+          </View>
+          </>
+        )}
       </Animated.View>
     </View>
   );
@@ -1676,6 +1721,11 @@ function MilestoneModal({ prayer, streak, bonus, visible, onClose }: {
 function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, boostXpMultiplier: number = 1, boostCoinBonus: number = 0, prayerConfig?: PrayerTimesConfig) {
   const { timings, deadlines, nextPrayer, loading, detectedMethodKey, upcoming, locationError } = usePrayerTimes(prayerConfig);
   const [completedPrayers, setCompletedPrayers] = useState<Set<string>>(new Set());
+  // Prayers logged today AFTER their window closed. Kept apart from
+  // completedPrayers on purpose: everything that rewards praying on time
+  // (streaks, the perfect-day multiplier, challenges, the all-five bonus) reads
+  // completedPrayers, so a made-up prayer can never count towards any of them.
+  const [madeUpPrayers, setMadeUpPrayers] = useState<Set<string>>(new Set());
   const [streaks, setStreaks] = useState<PrayerStreaks>({ ...DEFAULT_STREAKS });
   const [xp, setXp] = useState(0);
   const [coins, setCoins] = useState(0);
@@ -1814,7 +1864,8 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       prevCoordKeyRef.current = key;
       const today = new Date().toDateString();
       setCompletedPrayers(new Set());
-      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [] }));
+      setMadeUpPrayers(new Set());
+      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [], madeUp: [] }));
     }
   }, [prayerConfig?.manualCoords, stateLoaded]);
 
@@ -1832,7 +1883,8 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     if (nowMinutes >= fajrMinutes && fajrResetDoneRef.current !== today) {
       fajrResetDoneRef.current = today;
       setCompletedPrayers(new Set());
-      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [] }));
+      setMadeUpPrayers(new Set());
+      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [], madeUp: [] }));
       AsyncStorage.setItem('@GrowPray:fajrResetDate', today);
     }
   }, [timings?.Fajr, currentTime, stateLoaded]);
@@ -1850,12 +1902,15 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
         const prevDay = new Date();
         prevDay.setDate(prevDay.getDate() - 1);
         const prevDayStr = prevDay.toDateString();
+        const savedMadeUp: string[] = Array.isArray(savedPrayersData.madeUp) ? savedPrayersData.madeUp : [];
         if (savedPrayersData.date === today) {
           // Same calendar day - restore as-is
           setCompletedPrayers(new Set(savedPrayersData.prayers));
+          setMadeUpPrayers(new Set(savedMadeUp));
         } else if (savedPrayersData.date === prevDayStr) {
           // Yesterday's prayers: keep them visible until the live Fajr effect clears them
           setCompletedPrayers(new Set(savedPrayersData.prayers));
+          setMadeUpPrayers(new Set(savedMadeUp));
         } else {
           // Older than yesterday - clear immediately
           await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [] }));
@@ -2206,6 +2261,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({
         date: today,
         prayers: Array.from(newCompleted),
+        madeUp: Array.from(madeUpPrayers),
       }));
 
       // Also persist to prayer history log (keyed by YYYY-MM-DD)
@@ -2238,6 +2294,46 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       console.error('Error saving completed prayers:', error);
     }
     return wasCompleted ? 'uncompleted' : 'completed';
+  };
+
+  // Log a prayer that was made up after its window closed.
+  //
+  // It is written to its own list, never to completedPrayers, so tomorrow's
+  // missed-prayer check still sees the on-time prayer as missed and the streak
+  // is handled exactly as if nothing had been logged. What it does earn is a
+  // small flat XP, which also resets the garden's decay clock: making a prayer
+  // up keeps the garden alive, it just doesn't grow it much.
+  const logMadeUpPrayer = async (prayer: string): Promise<boolean> => {
+    if (completedPrayers.has(prayer) || madeUpPrayers.has(prayer)) return false;
+    if (getPrayerWindowStatus(prayer) !== 'missed') return false;
+
+    const nextMadeUp = new Set(madeUpPrayers);
+    nextMadeUp.add(prayer);
+    setMadeUpPrayers(nextMadeUp);
+
+    const newXp = xp + XP_MADE_UP;
+    setXp(newXp);
+    setRewardPopup({ visible: true, xp: XP_MADE_UP, baseXp: XP_MADE_UP, multiplier: 1, coins: 0 });
+
+    try {
+      await AsyncStorage.setItem(XP_KEY, JSON.stringify(newXp));
+      await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({
+        date: new Date().toDateString(),
+        prayers: Array.from(completedPrayers),
+        madeUp: Array.from(nextMadeUp),
+      }));
+      // Same forward-only log the on-time path writes to, so history can tell
+      // the two apart later.
+      const d = new Date();
+      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const rawLog = await AsyncStorage.getItem(PRAYER_TIMING_LOG_KEY);
+      const log: Record<string, Record<string, string>> = rawLog ? JSON.parse(rawLog) : {};
+      log[dateKey] = { ...(log[dateKey] || {}), [prayer]: 'madeUp' };
+      await AsyncStorage.setItem(PRAYER_TIMING_LOG_KEY, JSON.stringify(log));
+    } catch (error) {
+      console.error('Error saving made-up prayer:', error);
+    }
+    return true;
   };
 
   // Hide reward popup
@@ -2305,6 +2401,8 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     nextPrayer,
     loading,
     completedPrayers,
+    madeUpPrayers,
+    logMadeUpPrayer,
     streaks,
     xp,
     coins,
@@ -3463,6 +3561,25 @@ function AppInner() {
       maybeShowDhikrNudge();
     }
   }, [prayerState, challengesHook, debugPrayersUnlocked, maybeShowDhikrNudge]);
+
+  // A tap on the prayer bar. A prayer whose window has closed can still be
+  // logged, but only as made up - and since a log cannot be undone, it asks
+  // first and says plainly what that means.
+  const handlePrayerTap = useCallback((prayer: string) => {
+    const alreadyLogged = prayerState.completedPrayers.has(prayer) || prayerState.madeUpPrayers.has(prayer);
+    if (!alreadyLogged && !debugPrayersUnlocked && prayerState.getPrayerWindowStatus(prayer) === 'missed') {
+      Alert.alert(
+        `Log ${prayer} as made up?`,
+        `Its time has passed, so this won't count towards your ${prayer} streak. A made-up prayer earns ${XP_MADE_UP} XP.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Log as made up', onPress: () => { prayerState.logMadeUpPrayer(prayer); } },
+        ],
+      );
+      return;
+    }
+    handleTogglePrayerWithChallenges(prayer);
+  }, [prayerState, debugPrayersUnlocked, handleTogglePrayerWithChallenges]);
 
   // Claim challenge reward → credit coins
   const handleClaimChallengeReward = useCallback(async (challengeId: ChallengeId) => {
@@ -5702,7 +5819,8 @@ function AppInner() {
                   timings={prayerState.timings}
                   nextPrayer={displayNextPrayer}
                   completedPrayers={prayerState.completedPrayers}
-                  onTogglePrayer={handleTogglePrayerWithChallenges}
+                  madeUpPrayers={prayerState.madeUpPrayers}
+                  onTogglePrayer={handlePrayerTap}
                   getPrayerWindowStatus={displayGetPrayerWindowStatus}
                   getMinutesLeftInWindow={prayerState.getMinutesLeftInWindow}
                   debugPrayersUnlocked={debugPrayersUnlocked}
