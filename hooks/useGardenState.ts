@@ -1,3 +1,4 @@
+import { restOverlapMs, type RestSpan } from '../lib/prayerRecord';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TREE_CATALOG } from '../components/ShopModal';
@@ -356,7 +357,27 @@ export interface TileTransition {
   ring: number; // Chebyshev distance from center - used for stagger timing
 }
 
-export function useGardenState(xp: number, coins: number, onSpendCoins?: (amount: number) => void, userMaxGridSize?: number): GardenStateResult {
+// Stable empty default so the decay memo below is not invalidated every render.
+const NO_RESTS: readonly RestSpan[] = [];
+
+/**
+ * Time since the last XP gain that counts towards decay, in days. Rest periods
+ * are left out: a garden is promised to be as it was left when a rest ends.
+ */
+function idleDays(lastXPGainTimestamp: number, rests: readonly RestSpan[]): number {
+  const now = Date.now();
+  const idleMs = now - lastXPGainTimestamp - restOverlapMs(lastXPGainTimestamp, now, rests);
+  return Math.max(0, idleMs) / 86400000;
+}
+
+export function useGardenState(
+  xp: number,
+  coins: number,
+  onSpendCoins?: (amount: number) => void,
+  userMaxGridSize?: number,
+  /** Finished and running rest periods; time inside them does not decay the garden. */
+  restSpans: readonly RestSpan[] = NO_RESTS,
+): GardenStateResult {
   const effectiveMaxGrid = userMaxGridSize ?? MAX_GRID_SIZE;
   const [gardenData, setGardenData] = useState<GardenData>(DEFAULT_GARDEN);
   const [loading, setLoading] = useState(true);
@@ -570,7 +591,7 @@ export function useGardenState(xp: number, coins: number, onSpendCoins?: (amount
 
     // Apply decay if there's been inactivity
     if (normalState !== 'dead' && gardenData.lastXPGainTimestamp && maxRingReached > 0) {
-      const daysSince = (Date.now() - gardenData.lastXPGainTimestamp) / 86400000;
+      const daysSince = idleDays(gardenData.lastXPGainTimestamp, restSpans);
       const effectiveDays = Math.max(0, daysSince - 1); // 1-day grace period
       if (effectiveDays > 0) {
         const center = Math.floor(MAX_GRID_SIZE / 2);
@@ -589,7 +610,7 @@ export function useGardenState(xp: number, coins: number, onSpendCoins?: (amount
     }
 
     return normalState;
-  }, [initialRecoveredSet, gardenData.tileOverrides, tileStatesFromXP, gardenData.lastXPGainTimestamp, maxRingReached]);
+  }, [initialRecoveredSet, gardenData.tileOverrides, tileStatesFromXP, gardenData.lastXPGainTimestamp, maxRingReached, restSpans]);
 
   // ─── Count tiles ──────────────────────────────────────────────────────────
   const { totalRecoveredTiles, totalRecoveringTiles } = useMemo(() => {
@@ -838,7 +859,7 @@ export function useGardenState(xp: number, coins: number, onSpendCoins?: (amount
 
   // ─── Decay status ──────────────────────────────────────────────────────────
   const daysSinceLastXP = gardenData.lastXPGainTimestamp
-    ? Math.max(0, (Date.now() - gardenData.lastXPGainTimestamp) / 86400000)
+    ? idleDays(gardenData.lastXPGainTimestamp, restSpans)
     : 0;
   const isDecaying = daysSinceLastXP > 1; // Past the 1-day grace period
 

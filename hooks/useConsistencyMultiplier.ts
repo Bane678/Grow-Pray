@@ -1,5 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  allDaysExcused,
+  dayNumberFromDate,
+  dayNumberFromDateString,
+  restSpansFromStorage,
+  REST_PERIOD_STORAGE_KEY,
+  REST_HISTORY_STORAGE_KEY,
+} from '../lib/prayerRecord';
 
 // ─── Storage keys ───────────────────────────────────────────────────────────────
 const PERFECT_DAYS_KEY = '@GrowPray:perfectDays';
@@ -72,15 +80,26 @@ export function useConsistencyMultiplier(): ConsistencyMultiplierResult {
       try {
         const storedDays = await AsyncStorage.getItem(PERFECT_DAYS_KEY);
         const storedDate = await AsyncStorage.getItem(LAST_PERFECT_DATE_KEY);
-        const today = new Date().toDateString();
-        const yesterday = new Date();
-        yesterday.setDate(yesterday.getDate() - 1);
-        const yesterdayStr = yesterday.toDateString();
+        // The run is alive if the last perfect day was today or yesterday - or
+        // if every day since was inside a rest period. Compared as calendar
+        // days; a rest must not cost the multiplier any more than it costs a
+        // streak.
+        const [restRaw, restHistoryRaw] = await Promise.all([
+          AsyncStorage.getItem(REST_PERIOD_STORAGE_KEY),
+          AsyncStorage.getItem(REST_HISTORY_STORAGE_KEY),
+        ]);
+        const rests = restSpansFromStorage(restRaw, restHistoryRaw);
+        const todayNumber = dayNumberFromDate(new Date());
+        const lastPerfectDay = dayNumberFromDateString(storedDate);
+        const alive = lastPerfectDay !== null && (
+          todayNumber - lastPerfectDay <= 1 ||
+          allDaysExcused(lastPerfectDay + 1, todayNumber - 1, rests)
+        );
 
         if (storedDays != null && storedDate != null) {
           const days = JSON.parse(storedDays);
           // If last perfect day was today or yesterday, streak is alive
-          if (storedDate === today || storedDate === yesterdayStr) {
+          if (alive) {
             setPerfectDays(days);
           } else {
             // Streak broken - too many days have passed

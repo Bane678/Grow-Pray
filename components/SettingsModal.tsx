@@ -66,6 +66,7 @@ const ALL_STORAGE_KEYS = [
   '@GrowPray:xp',
   '@GrowPray:coins',
   '@GrowPray:restPeriod',
+  '@GrowPray:restHistory',
   '@GrowPray:gardenState',
   '@GrowPray:treeInventory',
   '@GrowPray:freezeInventory',

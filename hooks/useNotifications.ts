@@ -138,11 +138,21 @@ export function useNotifications(
   notifReady: boolean = true,
   /** Rolling window of upcoming days, so alerts stay right without the app being opened. */
   upcoming: ComputedDay[] | null = null,
+  /**
+   * True during a rest period. Everything already queued is cancelled and
+   * nothing new is booked until it ends. The daily reflection reminder is left
+   * alone: it has its own switch and is not a call to pray.
+   */
+  paused: boolean = false,
 ) {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<string | null>(null);
   const [reflectionReminderEnabled, setReflectionReminderEnabled] = useState(false);
   const notificationListener = useRef<Notifications.EventSubscription | null>(null);
+  // Read inside the async schedulers, which can still be mid-flight when a
+  // rest begins.
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const responseListener = useRef<Notifications.EventSubscription | null>(null);
 
   // Request permissions once notifReady is true (i.e. after onboarding)
@@ -174,20 +184,29 @@ export function useNotifications(
 
   // Schedule prayer notifications whenever timings change or prayers are completed
   useEffect(() => {
-    if (notificationsEnabled && timings) {
+    if (notificationsEnabled && timings && !paused) {
       schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
     }
-  }, [timings, deadlines, completedPrayers, notificationsEnabled, upcoming]);
+  }, [timings, deadlines, completedPrayers, notificationsEnabled, upcoming, paused]);
+
+  // Rest period: clear the queue. Run again shortly after, to catch anything a
+  // scheduling pass that was already running booked in the meantime.
+  useEffect(() => {
+    if (!paused) return;
+    cancelAllExceptReflection();
+    const mopUp = setTimeout(cancelAllExceptReflection, 2000);
+    return () => clearTimeout(mopUp);
+  }, [paused]);
 
   // Schedule / reschedule decay notifications whenever last XP timestamp changes
   useEffect(() => {
-    if (!notificationsEnabled) return;
+    if (!notificationsEnabled || paused) return;
     if (lastXPGainTimestamp && hasGarden) {
       scheduleDecayNotifications(lastXPGainTimestamp);
     } else {
       cancelDecayNotifications();
     }
-  }, [lastXPGainTimestamp, hasGarden, notificationsEnabled]);
+  }, [lastXPGainTimestamp, hasGarden, notificationsEnabled, paused]);
 
   const loadNotificationPreference = async () => {
     try {
@@ -315,6 +334,19 @@ export function useNotifications(
     }
   };
 
+  const cancelAllExceptReflection = async () => {
+    try {
+      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+      await Promise.all(
+        scheduled
+          .filter(n => n.content.data?.type !== 'reflection')
+          .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {}))
+      );
+    } catch (error) {
+      console.error('Error clearing notifications for rest period:', error);
+    }
+  };
+
   const cancelDecayNotifications = async () => {
     try {
       await Notifications.cancelScheduledNotificationAsync(DECAY_WARN_ID).catch(() => {});
@@ -326,6 +358,7 @@ export function useNotifications(
     try {
       // Cancel existing decay notifications first
       await cancelDecayNotifications();
+      if (pausedRef.current) return;
 
       const now = Date.now();
       const warnTime = xpTimestamp + 24 * 60 * 60 * 1000;  // 24h after last prayer
@@ -543,6 +576,8 @@ export function useNotifications(
           .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier))
       );
 
+      if (pausedRef.current) return;
+
       const now = new Date();
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
@@ -671,7 +706,7 @@ export function useNotifications(
       // with it; put it back if the user still has it switched on.
       if (reflectionReminderEnabled) await scheduleReflectionReminder();
       // Re-schedule when enabled
-      if (timings) await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
+      if (timings && !paused) await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
     }
   };
 

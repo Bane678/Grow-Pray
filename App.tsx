@@ -32,7 +32,16 @@ import * as Location from 'expo-location';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { usePrayerTimes, nextPrayerFrom, type PrayerTimesConfig, type Madhab, type PrayerMethodKey, PRAYER_METHODS } from './hooks/usePrayerTimes';
 import { nextPrayerInstant } from './lib/prayerCalc';
-import { detectMissedPrayers } from './lib/prayerRecord';
+import {
+  detectMissedPrayers,
+  restSpansFromStorage,
+  appendRestToHistory,
+  restOverlapMs,
+  REST_PERIOD_STORAGE_KEY,
+  REST_HISTORY_STORAGE_KEY,
+  type RestSpan,
+} from './lib/prayerRecord';
+import { monthKey, monthlyFreezesDue } from './lib/premiumFreezes';
 import { useNotifications } from './hooks/useNotifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -277,7 +286,10 @@ const STREAKS_KEY = '@GrowPray:streaks'; // Per-prayer streaks
 const XP_KEY = '@GrowPray:xp';
 const COINS_KEY = '@GrowPray:coins';
 
-const REST_PERIOD_KEY = '@GrowPray:restPeriod';
+const REST_PERIOD_KEY = REST_PERIOD_STORAGE_KEY;
+const REST_HISTORY_KEY = REST_HISTORY_STORAGE_KEY;
+// 'YYYY-MM' of the last month Premium's free streak freezes were granted.
+const PREMIUM_FREEZE_GRANT_KEY = '@GrowPray:premiumFreezeGrantMonth';
 const PRAYER_HISTORY_KEY = '@GrowPray:prayerHistory';
 const PRAYER_TIMING_LOG_KEY = '@GrowPray:prayerTimingLog';
 
@@ -354,30 +366,71 @@ type RestPeriodData = {
 } | null;
 
 // Rest Period Hook
+//
+// A rest must keep its promise after it is over, too. The first launch after a
+// rest ends sees a prayer record from before it began; without a record of the
+// rest itself that looks like a week of missed prayers. So a finished rest is
+// archived to REST_HISTORY_KEY rather than simply deleted, and everything that
+// measures "how long since" (streaks, the consistency multiplier, garden decay)
+// reads `restSpans` and leaves that time out.
 function useRestPeriod() {
   const [restPeriod, setRestPeriod] = useState<RestPeriodData>(null);
+  const [restHistory, setRestHistory] = useState<RestSpan[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const restRef = useRef<RestPeriodData>(null);
+  restRef.current = restPeriod;
+  const historyRef = useRef<RestSpan[]>([]);
+  historyRef.current = restHistory;
 
   // Load rest period on mount
   useEffect(() => {
     loadRestPeriod();
   }, []);
 
-  // Check if rest period has expired
-  useEffect(() => {
-    if (restPeriod) {
-      const endDate = new Date(restPeriod.endDate);
-      const now = new Date();
-      if (now >= endDate) {
-        // Rest period has ended
-        endRestPeriod();
-      }
+  // Move a rest into history. History is written BEFORE the active record is
+  // removed: if the app dies in between, the rest is recorded twice (harmless)
+  // rather than not at all (a week of streaks lost on the next launch).
+  const archiveRest = async (data: NonNullable<RestPeriodData>, endedAt: number, history: RestSpan[]) => {
+    const start = Date.parse(data.startDate);
+    const plannedEnd = Date.parse(data.endDate);
+    const end = Math.min(endedAt, plannedEnd);
+    if (Number.isFinite(start) && Number.isFinite(end) && end >= start) {
+      const next = appendRestToHistory(history, { start, end });
+      historyRef.current = next;
+      setRestHistory(next);
+      await AsyncStorage.setItem(REST_HISTORY_KEY, JSON.stringify(next));
     }
+    await AsyncStorage.removeItem(REST_PERIOD_KEY);
+  };
+
+  // End the rest the moment it expires - not only on the next cold start. The
+  // app is usually suspended rather than killed, so without the foreground
+  // check a rest that ran out overnight stayed on screen until a force-quit.
+  useEffect(() => {
+    if (!restPeriod) return;
+    const check = () => {
+      if (Date.now() >= Date.parse(restPeriod.endDate)) endRestPeriod();
+    };
+    check();
+    const interval = setInterval(check, 30 * 1000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
   }, [restPeriod]);
 
   const loadRestPeriod = async () => {
     try {
-      const stored = await AsyncStorage.getItem(REST_PERIOD_KEY);
+      const [stored, storedHistory] = await Promise.all([
+        AsyncStorage.getItem(REST_PERIOD_KEY),
+        AsyncStorage.getItem(REST_HISTORY_KEY),
+      ]);
+      const history = restSpansFromStorage(null, storedHistory);
+      historyRef.current = history;
+      setRestHistory(history);
       if (stored) {
         const data = JSON.parse(stored);
         const endDate = new Date(data.endDate);
@@ -387,8 +440,8 @@ function useRestPeriod() {
           // Rest period is still active
           setRestPeriod(data);
         } else {
-          // Rest period has expired, clear it
-          await AsyncStorage.removeItem(REST_PERIOD_KEY);
+          // Rest period expired while the app was closed - archive it
+          await archiveRest(data, endDate.getTime(), history);
           setRestPeriod(null);
         }
       }
@@ -422,8 +475,11 @@ function useRestPeriod() {
   };
 
   const endRestPeriod = async () => {
+    const current = restRef.current;
+    if (!current) return;
+    restRef.current = null; // the expiry timer and "End Early" can both land here
     try {
-      await AsyncStorage.removeItem(REST_PERIOD_KEY);
+      await archiveRest(current, Date.now(), historyRef.current);
       setRestPeriod(null);
     } catch (error) {
       console.error('Error ending rest period:', error);
@@ -440,9 +496,19 @@ function useRestPeriod() {
 
   const isResting = restPeriod !== null;
 
+  // Every rest, finished or running, as time spans.
+  const restSpans = useMemo<RestSpan[]>(() => {
+    if (!restPeriod) return restHistory;
+    const start = Date.parse(restPeriod.startDate);
+    const end = Date.parse(restPeriod.endDate);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return restHistory;
+    return [...restHistory, { start, end }];
+  }, [restPeriod, restHistory]);
+
   return {
     isResting,
     restPeriod,
+    restSpans,
     isLoading,
     startRestPeriod,
     endRestPeriod,
@@ -2211,7 +2277,16 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       // with the weekday name, so `<` on them is alphabetical, and a record
       // saved today was being read as "older than yesterday" on most days of
       // the week - all five prayers flagged missed on every reopen.
-      const detectedMissed: string[] = detectMissedPrayers(savedPrayersData, new Date());
+      //
+      // Days inside a rest period are excused. Read straight from storage: this
+      // runs on mount, before the rest hook has loaded, and it has to cover a
+      // rest that has already ended as well as one still running.
+      const [restRaw, restHistoryRaw] = await Promise.all([
+        AsyncStorage.getItem(REST_PERIOD_KEY),
+        AsyncStorage.getItem(REST_HISTORY_KEY),
+      ]);
+      const rests = restSpansFromStorage(restRaw, restHistoryRaw);
+      const detectedMissed: string[] = detectMissedPrayers(savedPrayersData, new Date(), rests);
 
       if (detectedMissed.length > 0 && !freezeAlreadyResolved) {
         // Defer streak reset - let the freeze prompt handle it
@@ -3234,6 +3309,12 @@ function AppInner() {
 
   // Streak freeze inventory
   const [freezeCount, setFreezeCount] = useState(0);
+  const freezeCountRef = useRef(0);
+  freezeCountRef.current = freezeCount;
+  const [freezeInventoryLoaded, setFreezeInventoryLoaded] = useState(false);
+  // Which Premium state the monthly freeze grant was last checked against.
+  // null = not checked yet this session. See the grant effect further down.
+  const [monthlyFreezesCheckedFor, setMonthlyFreezesCheckedFor] = useState<boolean | null>(null);
   // Tile interaction modals
   const [skipTileTarget, setSkipTileTarget] = useState<{ row: number; col: number } | null>(null);
   const [plantTarget, setPlantTarget] = useState<{ row: number; col: number } | null>(null);
@@ -3287,6 +3368,17 @@ function AppInner() {
   const skipModalScale = useRef(new Animated.Value(0.85)).current;
   const skipModalOpacity = useRef(new Animated.Value(0)).current;
   
+  // Rest period management. Called before the prayer and garden hooks because
+  // both need `restSpans` to leave rest time out of their reckoning.
+  const {
+    isResting,
+    restPeriod,
+    restSpans,
+    startRestPeriod,
+    endRestPeriod,
+    getDaysRemaining
+  } = useRestPeriod();
+
   const premium = usePremium();
   const reviewPrompt = useReviewPrompt();
   const consistency = useConsistencyMultiplier();
@@ -3383,7 +3475,7 @@ function AppInner() {
   // Free users capped at limits.maxGridSize; premium gets full MAX_GRID_SIZE
   const gardenState = useGardenState(prayerState.xp, prayerState.coins, (amount) => {
     prayerState.spendCoins(amount);
-  }, premium.limits.maxGridSize);
+  }, premium.limits.maxGridSize, restSpans);
 
   // Stable refs for callbacks that need latest state without re-creating closures
   const gardenStateRef = useRef(gardenState);
@@ -3867,12 +3959,62 @@ function AppInner() {
           console.error('Failed to load freeze inventory:', e);
         }
       }
-    });
+    }).catch(() => {}).finally(() => setFreezeInventoryLoaded(true));
   }, []);
+
+  // ── Premium: 3 free streak freezes each calendar month ──────────────────────
+  //
+  // The paywall, the store listing and PREMIUM_LIMITS have all promised these
+  // since launch, and nothing ever granted them. They arrive on the first open
+  // of each month while Premium is active (a trial counts), and straight away
+  // when someone subscribes mid-session - hence keying the check on isPremium
+  // rather than running it once.
+  useEffect(() => {
+    if (!appFullyReady || !freezeInventoryLoaded || premium.loading) return;
+    if (monthlyFreezesCheckedFor === premium.isPremium) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const grant = premium.limits.monthlyFreeFreezes;
+        if (premium.isPremium && grant > 0) {
+          const now = new Date();
+          const lastGrant = await AsyncStorage.getItem(PREMIUM_FREEZE_GRANT_KEY);
+          if (monthlyFreezesDue(lastGrant, now)) {
+            const updated = freezeCountRef.current + grant;
+            // One write for both, so a crash cannot leave the month marked as
+            // granted with no freezes added.
+            await AsyncStorage.multiSet([
+              ['@GrowPray:freezeInventory', JSON.stringify(updated)],
+              [PREMIUM_FREEZE_GRANT_KEY, monthKey(now)],
+            ]);
+            if (cancelled) return;
+            freezeCountRef.current = updated;
+            setFreezeCount(updated);
+            setShowFreezeProtectedBanner(`Premium: ${grant} streak freezes added for this month.`);
+            bannerAnim.setValue(0);
+            Animated.sequence([
+              Animated.timing(bannerAnim, { toValue: 1, duration: 380, useNativeDriver: true }),
+              Animated.delay(2800),
+              Animated.timing(bannerAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
+            ]).start(() => setShowFreezeProtectedBanner(null));
+          }
+        }
+      } catch (e) {
+        console.error('Failed to grant monthly freezes:', e);
+      } finally {
+        if (!cancelled) setMonthlyFreezesCheckedFor(premium.isPremium);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [appFullyReady, freezeInventoryLoaded, premium.loading, premium.isPremium, monthlyFreezesCheckedFor]);
 
   // Auto-consume freeze when missed prayers detected - fires after loading screen is gone
   useEffect(() => {
     if (!appFullyReady || !prayerState.stateLoaded || freezeAutoResolved) return;
+    // Wait until this month's Premium freezes have been checked. Otherwise a
+    // subscriber opening on the 1st with a missed prayer and an empty inventory
+    // lost the streak a moment before the freezes that would have saved it arrived.
+    if (monthlyFreezesCheckedFor === null) return;
     if (prayerState.missedPrayers.length === 0) return;
 
     const protectable = prayerState.missedPrayers.filter(p => (prayerState.streaks[p] || 0) > 0);
@@ -3905,7 +4047,7 @@ function AppInner() {
       prayerState.resolveStreakFreeze([]);
       setFreezeAutoResolved(true);
     }
-  }, [appFullyReady, prayerState.stateLoaded, prayerState.missedPrayers, freezeCount, freezeAutoResolved]);
+  }, [appFullyReady, prayerState.stateLoaded, prayerState.missedPrayers, freezeCount, freezeAutoResolved, monthlyFreezesCheckedFor]);
 
   useEffect(() => {
     AsyncStorage.getItem('@GrowPray:onboardingComplete').then((val) => {
@@ -4028,15 +4170,6 @@ function AppInner() {
     }).start();
   }, []);
   
-  // Rest period management
-  const {
-    isResting,
-    restPeriod,
-    startRestPeriod,
-    endRestPeriod,
-    getDaysRemaining
-  } = useRestPeriod();
-
   // Resting hides the bottom tab bar, so any tab other than the garden becomes
   // a dead end - no tab bar to leave with, and the settings page paints over
   // the RestOverlay because it renders later in the tree. Starting a rest from
@@ -4068,6 +4201,14 @@ function AppInner() {
     }).start();
   }, [isResting, restChromeReveal]);
 
+  // The garden's "withering" alerts are timed from the last XP gain. Rest time
+  // does not count towards decay, so it must not count towards the alerts
+  // either: shift the starting point forward by however much rest has passed.
+  const lastXpAt = gardenState.lastXPGainTimestamp;
+  const decayClockStart = lastXpAt
+    ? lastXpAt + restOverlapMs(lastXpAt, Date.now(), restSpans)
+    : lastXpAt;
+
   // Pass isResting to disable notifications during rest
   const { 
     notificationsEnabled, 
@@ -4080,10 +4221,14 @@ function AppInner() {
     isResting ? null : prayerState.timings,  // Don't schedule if resting
     prayerState.completedPrayers,
     isResting ? null : prayerState.deadlines,
-    gardenState.lastXPGainTimestamp,
+    decayClockStart,
     gardenState.totalRecoveredTiles > 0,
     showOnboarding === false,
     isResting ? null : prayerState.upcoming,
+    // Passing null timings only stops NEW alerts being booked. The ten days of
+    // alerts already queued, the decay warnings and the win-back ladder all
+    // kept firing through a rest. `paused` cancels them and holds them off.
+    isResting,
   );
 
   // Pre-load the loading screen image first, then load everything else

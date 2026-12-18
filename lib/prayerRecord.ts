@@ -55,6 +55,103 @@ export function daysSinceRecord(saved: SavedPrayerRecord | null | undefined, now
   return dayNumberFromDate(now) - savedDay;
 }
 
+// ─── Rest periods ───────────────────────────────────────────────────────────────
+//
+// A rest period (travel, illness, menstruation) promises that streaks, the
+// consistency multiplier and garden decay all stand still. Hiding the prayer bar
+// is not enough to keep that promise: every loss in the app is worked out from
+// "how long since X", so each of those sums has to leave rest time out.
+//
+// A span is stored as epoch milliseconds. For a rest still running, `end` is
+// its planned end; callers that measure elapsed time clip to "now" themselves.
+
+export interface RestSpan {
+  start: number;
+  end: number;
+}
+
+/** AsyncStorage keys. The active rest, and the finished ones kept for reference. */
+export const REST_PERIOD_STORAGE_KEY = '@GrowPray:restPeriod';
+export const REST_HISTORY_STORAGE_KEY = '@GrowPray:restHistory';
+
+/** Rests kept in history. Enough to cover any gap the app still reasons about. */
+export const REST_HISTORY_LIMIT = 6;
+
+function spanFrom(value: unknown): RestSpan | null {
+  if (!value || typeof value !== 'object') return null;
+  const v = value as Record<string, unknown>;
+  // Active rests are stored as { startDate, endDate } ISO strings; history
+  // entries as { start, end } numbers. Accept either.
+  const start = typeof v.start === 'number' ? v.start : Date.parse(String(v.startDate ?? ''));
+  const end = typeof v.end === 'number' ? v.end : Date.parse(String(v.endDate ?? ''));
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return null;
+  return { start, end };
+}
+
+/**
+ * Every rest the app knows about, from the raw strings in storage: the active
+ * rest (if any) and the history of finished ones. Anything unreadable is
+ * dropped rather than thrown on.
+ */
+export function restSpansFromStorage(activeRaw: string | null, historyRaw: string | null): RestSpan[] {
+  const spans: RestSpan[] = [];
+  try {
+    const history = historyRaw ? JSON.parse(historyRaw) : [];
+    if (Array.isArray(history)) {
+      for (const entry of history) {
+        const span = spanFrom(entry);
+        if (span) spans.push(span);
+      }
+    }
+  } catch { /* unreadable history - ignore */ }
+  try {
+    const active = activeRaw ? spanFrom(JSON.parse(activeRaw)) : null;
+    if (active) spans.push(active);
+  } catch { /* unreadable active rest - ignore */ }
+  return spans;
+}
+
+/** History with a finished rest appended, oldest dropped past the limit. */
+export function appendRestToHistory(history: RestSpan[], finished: RestSpan): RestSpan[] {
+  return [...history, finished].slice(-REST_HISTORY_LIMIT);
+}
+
+/**
+ * Whether a calendar day (a day number) falls inside any rest. The day a rest
+ * starts and the day it ends both count in full: someone who begins resting at
+ * 3pm is not asked to account for that morning.
+ */
+export function isDayExcused(day: number, rests: readonly RestSpan[]): boolean {
+  return rests.some(r => day >= dayNumberFromDate(new Date(r.start)) && day <= dayNumberFromDate(new Date(r.end)));
+}
+
+/** True when every day from `fromDay` to `toDay` inclusive is excused. An empty range is true. */
+export function allDaysExcused(fromDay: number, toDay: number, rests: readonly RestSpan[]): boolean {
+  for (let day = fromDay; day <= toDay; day++) {
+    if (!isDayExcused(day, rests)) return false;
+  }
+  return true;
+}
+
+/** Milliseconds of rest inside [fromMs, toMs]. Overlapping rests are not counted twice. */
+export function restOverlapMs(fromMs: number, toMs: number, rests: readonly RestSpan[]): number {
+  if (!(toMs > fromMs)) return 0;
+  const clipped = rests
+    .map(r => ({ start: Math.max(r.start, fromMs), end: Math.min(r.end, toMs) }))
+    .filter(r => r.end > r.start)
+    .sort((a, b) => a.start - b.start);
+  let total = 0;
+  let cursor = fromMs;
+  for (const r of clipped) {
+    const start = Math.max(r.start, cursor);
+    if (r.end > start) {
+      total += r.end - start;
+      cursor = r.end;
+    }
+  }
+  return total;
+}
+
 /**
  * Prayers whose streak is in question when the app opens.
  *
@@ -63,13 +160,25 @@ export function daysSinceRecord(saved: SavedPrayerRecord | null | undefined, now
  *   - record older than yesterday: all five - a whole day passed unlogged
  *   - no record, or an unreadable one: nothing. A new user has missed nothing,
  *     and corrupt data must never cost anyone a streak.
+ *
+ * Days inside a rest period are left out of that reckoning entirely. If every
+ * day since the record is a rest day, nothing is missed however long ago it was.
  */
-export function detectMissedPrayers(saved: SavedPrayerRecord | null | undefined, now: Date): string[] {
+export function detectMissedPrayers(
+  saved: SavedPrayerRecord | null | undefined,
+  now: Date,
+  rests: readonly RestSpan[] = [],
+): string[] {
   const age = daysSinceRecord(saved, now);
   if (age === null || age <= 0) return [];
-  if (age === 1) {
-    const done = new Set(Array.isArray(saved!.prayers) ? saved!.prayers : []);
-    return TRACKED_PRAYERS.filter(prayer => !done.has(prayer));
-  }
-  return [...TRACKED_PRAYERS];
+  const today = dayNumberFromDate(now);
+  const savedDay = today - age;
+
+  // Whole days that passed with nothing logged at all (none when age is 1).
+  if (!allDaysExcused(savedDay + 1, today - 1, rests)) return [...TRACKED_PRAYERS];
+
+  // Only the record's own day is left to account for.
+  if (isDayExcused(savedDay, rests)) return [];
+  const done = new Set(Array.isArray(saved!.prayers) ? saved!.prayers : []);
+  return TRACKED_PRAYERS.filter(prayer => !done.has(prayer));
 }
