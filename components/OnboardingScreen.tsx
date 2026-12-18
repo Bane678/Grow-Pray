@@ -26,6 +26,8 @@ import { PREMIUM_PLANS, FREE_LIMITS, PREMIUM_LIMITS, type LocalizedPrices } from
 import { usePrayerTimes, Timings } from '../hooks/usePrayerTimes';
 import { track } from '../hooks/analytics';
 import { type ReviewMoment } from '../lib/reviewPrompt';
+import { containsProfanity } from '../lib/nameFilter';
+import { openPrayerWindow } from '../lib/prayerCalc';
 import { FONTS } from '../theme/typography';
 import { GardenGrowthPreview } from './GardenGrowthPreview';
 import { GardenScaleShowcase } from './GardenScaleShowcase';
@@ -272,35 +274,7 @@ const TOTAL_STEPS = STEPS.length;
 const INSIGHT_STEP_INDICES = [2, 5];
 const TRUE_TOTAL = STEPS.length + INSIGHT_STEP_INDICES.length; // 17 steps + 2 insights = 19
 
-// Common profanity/slur blocklist - word-boundary matched, case-insensitive.
-// This is a client-side first pass; not exhaustive but catches obvious cases.
-const BLOCKED_TERMS = [
-  'fuck', 'fucker', 'fucking', 'fuk', 'f\u00fck',
-  'shit', 'shyt', 'sht',
-  'ass', 'asshole', 'arse',
-  'bitch', 'b1tch',
-  'cunt', 'cnt',
-  'dick', 'dik', 'd1ck',
-  'cock', 'c0ck',
-  'pussy', 'puss',
-  'bastard',
-  'slut', 'sl\u00fct',
-  'whore', 'wh0re',
-  'nigger', 'nigga', 'n1gger', 'nigg',
-  'faggot', 'fag', 'f\u00e4g',
-  'retard', 'ret\u00e4rd',
-  'kike', 'spic', 'chink', 'gook', 'wetback', 'cracker',
-  'prick', 'twat', 'wanker', 'tosser',
-  'penis', 'vagina', 'dildo', 'anal',
-];
-
-function containsProfanity(text: string): boolean {
-  const normalized = text.toLowerCase().replace(/[^a-z0-9]/g, '');
-  return BLOCKED_TERMS.some(term => {
-    const clean = term.replace(/[^a-z0-9]/g, '');
-    return normalized.includes(clean);
-  });
-}
+// The display-name profanity check lives in lib/nameFilter.ts (unit tested).
 
 // ── Decorative starfield ────────────────────────────────────────────────────────
 // A faint scatter of stars used inside redesigned card heroes, echoing the app's
@@ -514,19 +488,6 @@ function nextPrayerOf(timings: Timings): { name: PrayerName; time: string; tomor
   return { name: 'Fajr', time: timings.Fajr, tomorrow: true };
 }
 
-/** Most recent prayer whose window has begun (before Fajr -> last night's Isha). */
-function lastBegunPrayerOf(timings: Timings): PrayerName {
-  const now = new Date();
-  const nowM = now.getHours() * 60 + now.getMinutes();
-  let last: PrayerName = 'Isha';
-  for (const p of PRAYER_SEQ) {
-    const t = hhmmToMins(timings[p]);
-    if (t != null && t <= nowM) last = p;
-  }
-  return last;
-}
-
-
 export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly, onPurchaseYearly, onRestore, onHappyMoment, prices: pricesProp }: OnboardingScreenProps) {
   // USD constants are the last resort - used only if the store lookup hasn't
   // landed yet or the component is rendered without the prop.
@@ -558,6 +519,9 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   // ceremony is over - see goBack.
   const [niyyahCommitted, setNiyyahCommitted] = useState(false);
   const [firstPrayerAnswer, setFirstPrayerAnswer] = useState<'yes' | 'no' | null>(null);
+  // The prayer the user said yes to, fixed at the moment they answered so the
+  // confirmation keeps naming it even if the next window opens meanwhile.
+  const [markedPrayer, setMarkedPrayer] = useState<string | null>(null);
   const answerRevealing = useRef(false);
   const onboardingReviewAsked = useRef(false);
 
@@ -1383,7 +1347,12 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           </View>
         );
       }
-      const recent = lastBegunPrayerOf(liveTimings);
+      // Only a prayer whose window is open RIGHT NOW can be logged, so that is
+      // the only one worth asking about. This used to offer the most recent
+      // prayer to have begun, which after sunrise meant Fajr: the user said yes,
+      // was told it had been marked, and the garden then refused it because the
+      // window had closed. Between sunrise and Dhuhr there is nothing to ask.
+      const recent = openPrayerWindow(prayerLive.upcoming, new Date());
       const next = nextPrayerOf(liveTimings);
       if (firstPrayerAnswer === 'yes') {
         // The loop, run once for real: prayer marked, seed visibly sprouting.
@@ -1395,7 +1364,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
             </View>
             <Text style={[styles.title, { textAlign: 'center' }]}>Your first prayer - planted.</Text>
             <Text style={[styles.body, { textAlign: 'center' }]}>
-              This is the whole app: every salah you keep, you'll see. {recent} has been marked in your garden.
+              This is the whole app: every salah you keep, you'll see. {markedPrayer ?? 'Your prayer'} has been marked in your garden.
             </Text>
             <TouchableOpacity onPress={goNext} style={[styles.primaryButton, { alignSelf: 'stretch' }]}>
               <Text style={styles.primaryButtonText}>Continue</Text>
@@ -1403,7 +1372,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           </View>
         );
       }
-      if (firstPrayerAnswer === 'no') {
+      if (firstPrayerAnswer === 'no' || !recent) {
         return (
           <View style={styles.panelTall}>
             <Text style={styles.title}>{next.name} arrives at {fmt12(next.time)}{next.tomorrow ? ' tomorrow' : ''}.</Text>
@@ -1429,8 +1398,11 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
               try {
                 // Consumed by App.tsx once times load - the prayer is marked
                 // through the real togglePrayerCompleted path (XP, coins, streak).
-                await AsyncStorage.setItem(FIRST_PRAYER_KEY, recent);
+                // The timestamp lets the app honour this answer even if the
+                // window closes while the user is still finishing onboarding.
+                await AsyncStorage.setItem(FIRST_PRAYER_KEY, JSON.stringify({ prayer: recent, answeredAt: Date.now() }));
               } catch {}
+              setMarkedPrayer(recent);
               revealAnswer('yes');
               if (!onboardingReviewAsked.current) {
                 onboardingReviewAsked.current = true;

@@ -489,3 +489,99 @@ export function nextPrayerFrom(timings: Timings, now?: Date, timezone?: string):
     // Everything today has passed - the next one is tomorrow's Fajr.
     return 'Fajr';
 }
+
+// ─── Arithmetic on absolute instants ────────────────────────────────────────────
+//
+// Everything below works on `ComputedDay.instants`, never on the "HH:MM" strings.
+// The strings are wall-clock at the PRAYER LOCATION. Rebuilding a Date from one
+// with `setHours` silently reinterprets it on the DEVICE's clock, which is only
+// right when the two share a timezone. With a manually chosen city abroad that
+// put the countdown out by the whole offset between the two zones.
+
+export type PrayerName = typeof PRAYER_ORDER[number];
+
+const valid = (d: Date | undefined): d is Date => !!d && !isNaN(d.getTime());
+
+/**
+ * The next prayer to begin after `now`, and the one before it, as instants.
+ *
+ * `window` is the rolling list from `computeUpcomingDays`, today first. Returns
+ * null when there is no window or every instant in it has passed, so the caller
+ * can fall back to the wall-clock strings.
+ */
+export function nextPrayerInstant(
+    window: ComputedDay[] | null | undefined,
+    now: Date,
+): { prayer: PrayerName; at: Date; previousAt: Date | null } | null {
+    if (!window || window.length === 0) return null;
+    const t = now.getTime();
+    let previousAt: Date | null = null;
+    for (const day of window) {
+        for (const prayer of PRAYER_ORDER) {
+            const at = day.instants[prayer];
+            if (!valid(at)) continue;
+            if (at.getTime() > t) return { prayer, at, previousAt };
+            previousAt = at;
+        }
+    }
+    return null;
+}
+
+/**
+ * Which prayer's window is open at `now`, or null between sunrise and Dhuhr
+ * when none is.
+ *
+ * Before today's Fajr the open window is still last night's Isha. The window
+ * ends where the app's deadlines put it: Fajr at sunrise, each of the others at
+ * the start of the next prayer, Isha at the following Fajr.
+ */
+export function openPrayerWindow(
+    window: ComputedDay[] | null | undefined,
+    now: Date,
+): PrayerName | null {
+    const today = window?.[0];
+    if (!today) return null;
+    const i = today.instants;
+    if (![i.Fajr, i.Sunrise, i.Dhuhr, i.Asr, i.Maghrib, i.Isha].every(valid)) return null;
+    const t = now.getTime();
+    if (t < i.Fajr.getTime()) return 'Isha';
+    if (t < i.Sunrise.getTime()) return 'Fajr';
+    if (t < i.Dhuhr.getTime()) return null;
+    if (t < i.Asr.getTime()) return 'Dhuhr';
+    if (t < i.Maghrib.getTime()) return 'Asr';
+    if (t < i.Isha.getTime()) return 'Maghrib';
+    return 'Isha';
+}
+
+/**
+ * When to warn that a prayer's window is about to close, for today's prayers
+ * that are not yet logged.
+ *
+ * Isha is left out on purpose: its window runs to the next Fajr, so the warning
+ * would land around ten minutes before dawn. It never fired before either.
+ */
+export function deadlineWarnings(
+    window: ComputedDay[] | null | undefined,
+    completed: ReadonlySet<string>,
+    now: Date,
+    minutesBefore: number,
+): { prayer: PrayerName; at: Date }[] {
+    const today = window?.[0];
+    if (!today) return [];
+    const i = today.instants;
+    const closes: [PrayerName, Date][] = [
+        ['Fajr', i.Sunrise],
+        ['Dhuhr', i.Asr],
+        ['Asr', i.Maghrib],
+        ['Maghrib', i.Isha],
+    ];
+    const out: { prayer: PrayerName; at: Date }[] = [];
+    for (const [prayer, end] of closes) {
+        if (completed.has(prayer)) continue;
+        if (!valid(end)) continue;
+        const at = new Date(end.getTime() - minutesBefore * 60_000);
+        if (at.getTime() <= now.getTime()) continue;
+        out.push({ prayer, at });
+    }
+    return out;
+}

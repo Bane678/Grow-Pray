@@ -5,6 +5,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Asset } from 'expo-asset';
 
 import { localDayKey, type PrayerDeadlines, type ComputedDay } from './usePrayerTimes';
+import { deadlineWarnings } from '../lib/prayerCalc';
 
 const NOTIFICATIONS_KEY = '@GrowPray:notificationsEnabled';
 const REFLECTION_REMINDER_KEY = '@GrowPray:reflectionReminder';
@@ -205,7 +206,17 @@ export function useNotifications(
   const loadReflectionReminderPreference = async () => {
     try {
       const stored = await AsyncStorage.getItem(REFLECTION_REMINDER_KEY);
-      setReflectionReminderEnabled(stored !== null ? JSON.parse(stored) : false);
+      const enabled = stored !== null ? JSON.parse(stored) : false;
+      setReflectionReminderEnabled(enabled);
+      // Self-heal: earlier builds cancelled this reminder whenever prayer alerts
+      // were rebuilt, leaving the switch on with nothing scheduled behind it.
+      if (enabled) {
+        const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+        if (!scheduled.some(n => n.identifier === REFLECTION_REMINDER_ID)) {
+          const { status } = await Notifications.getPermissionsAsync();
+          if (status === 'granted') await scheduleReflectionReminder();
+        }
+      }
     } catch (error) {
       console.error('Error loading reflection reminder preference:', error);
     }
@@ -288,8 +299,15 @@ export function useNotifications(
         });
       }
 
-      setNotificationsEnabled(true);
-      await AsyncStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(true));
+      // Having permission is not the same as wanting reminders. This runs on
+      // every launch, and it used to switch reminders back on each time, undoing
+      // a user's choice to turn them off in Settings. Default to on only when
+      // no choice has ever been saved.
+      const savedChoice = await AsyncStorage.getItem(NOTIFICATIONS_KEY);
+      if (savedChoice === null) {
+        setNotificationsEnabled(true);
+        await AsyncStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(true));
+      }
       return true;
     } catch (error) {
       console.error('Error registering for notifications:', error);
@@ -513,11 +531,15 @@ export function useNotifications(
     window: ComputedDay[] | null = null,
   ) => {
     try {
-      // Cancel only prayer-type notifications (leave decay notifications intact)
+      // Cancel only prayer-type notifications. The decay alerts and the daily
+      // reflection reminder are scheduled elsewhere and are NOT rebuilt below,
+      // so cancelling them here deletes them for good: the reflection reminder
+      // used to vanish the first time a prayer was logged after switching it on.
+      const KEEP_TYPES = ['decay-warning', 'decay-critical', 'reflection'];
       const scheduled = await Notifications.getAllScheduledNotificationsAsync();
       await Promise.all(
         scheduled
-          .filter(n => n.content.data?.type !== 'decay-warning' && n.content.data?.type !== 'decay-critical')
+          .filter(n => !KEEP_TYPES.includes(n.content.data?.type as string))
           .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier))
       );
 
@@ -541,77 +563,91 @@ export function useNotifications(
       // otherwise say nothing at all.
       await scheduleWinBack();
 
-      for (let i = 0; i < PRAYER_ORDER.length; i++) {
-        const prayer = PRAYER_ORDER[i];
+      // ── Deadline warnings (today only) ──────────────────────────────────────
+      const scheduleDeadlineWarning = async (prayer: string, date: Date) => {
+        await Notifications.scheduleNotificationAsync({
+          identifier: `prayer-deadline-${prayer}`,
+          content: {
+            title: `${DEADLINE_WARNING_MINUTES} min left for ${prayer}`,
+            body: `Don't break your streak - complete ${prayer} now!`,
+            data: { prayer, type: 'deadline-warning' },
+            sound: 'default',
+            ...(Platform.OS === 'android' && { channelId: 'prayer-reminders' }),
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date,
+          },
+        });
+      };
 
-        const timeStr = timings[prayer];
-        if (!timeStr) continue;
+      if (window && window.length > 0) {
+        // From the absolute instants, like the start alerts above. Two things the
+        // wall-clock version below got wrong: it never checked `completed`, so a
+        // prayer already logged was still warned about ten minutes before its
+        // window closed; and it compared the device's clock with times formatted
+        // for the prayer location, so a manual city abroad was warned at the
+        // wrong hour.
+        for (const { prayer, at } of deadlineWarnings(window, completed, now, DEADLINE_WARNING_MINUTES)) {
+          await scheduleDeadlineWarning(prayer, at);
+        }
+      } else {
+        // No window (the calculation failed): today only, from the strings.
+        for (let i = 0; i < PRAYER_ORDER.length; i++) {
+          const prayer = PRAYER_ORDER[i];
 
-        const [hours, minutes] = timeStr.split(':').map(Number);
-        const prayerStartMinutes = hours * 60 + minutes;
+          const timeStr = timings[prayer];
+          if (!timeStr) continue;
+          if (completed.has(prayer)) continue;
 
-        // Use explicit deadlines if available, otherwise derive
-        let prayerEndMinutes: number;
-        if (dl && dl[prayer as keyof PrayerDeadlines]) {
-          const dlStr = dl[prayer as keyof PrayerDeadlines];
-          const [dlH, dlM] = dlStr.split(':').map(Number);
-          prayerEndMinutes = dlH * 60 + dlM;
-          if (prayer === 'Isha' && prayerEndMinutes < prayerStartMinutes) {
-            prayerEndMinutes += 24 * 60;
-          }
-        } else {
-          if (prayer === 'Fajr') {
-            const sunriseStr = timings['Sunrise'];
-            if (sunriseStr) {
-              const [sunH, sunM] = sunriseStr.split(':').map(Number);
-              prayerEndMinutes = sunH * 60 + sunM;
-            } else {
-              prayerEndMinutes = prayerStartMinutes + 90;
-            }
-          } else if (i < PRAYER_ORDER.length - 1) {
-            const nextPrayer = PRAYER_ORDER[i + 1];
-            const nextTimeStr = timings[nextPrayer];
-            if (nextTimeStr) {
-              const [nextHours, nextMins] = nextTimeStr.split(':').map(Number);
-              prayerEndMinutes = nextHours * 60 + nextMins;
-            } else {
-              prayerEndMinutes = prayerStartMinutes + 120;
+          const [hours, minutes] = timeStr.split(':').map(Number);
+          const prayerStartMinutes = hours * 60 + minutes;
+
+          // Use explicit deadlines if available, otherwise derive
+          let prayerEndMinutes: number;
+          if (dl && dl[prayer as keyof PrayerDeadlines]) {
+            const dlStr = dl[prayer as keyof PrayerDeadlines];
+            const [dlH, dlM] = dlStr.split(':').map(Number);
+            prayerEndMinutes = dlH * 60 + dlM;
+            if (prayer === 'Isha' && prayerEndMinutes < prayerStartMinutes) {
+              prayerEndMinutes += 24 * 60;
             }
           } else {
-            const fajrTimeStr = timings['Fajr'];
-            if (fajrTimeStr) {
-              const [fajrHours, fajrMins] = fajrTimeStr.split(':').map(Number);
-              prayerEndMinutes = 24 * 60 + fajrHours * 60 + fajrMins;
+            if (prayer === 'Fajr') {
+              const sunriseStr = timings['Sunrise'];
+              if (sunriseStr) {
+                const [sunH, sunM] = sunriseStr.split(':').map(Number);
+                prayerEndMinutes = sunH * 60 + sunM;
+              } else {
+                prayerEndMinutes = prayerStartMinutes + 90;
+              }
+            } else if (i < PRAYER_ORDER.length - 1) {
+              const nextPrayer = PRAYER_ORDER[i + 1];
+              const nextTimeStr = timings[nextPrayer];
+              if (nextTimeStr) {
+                const [nextHours, nextMins] = nextTimeStr.split(':').map(Number);
+                prayerEndMinutes = nextHours * 60 + nextMins;
+              } else {
+                prayerEndMinutes = prayerStartMinutes + 120;
+              }
             } else {
-              prayerEndMinutes = prayerStartMinutes + 180;
+              const fajrTimeStr = timings['Fajr'];
+              if (fajrTimeStr) {
+                const [fajrHours, fajrMins] = fajrTimeStr.split(':').map(Number);
+                prayerEndMinutes = 24 * 60 + fajrHours * 60 + fajrMins;
+              } else {
+                prayerEndMinutes = prayerStartMinutes + 180;
+              }
             }
           }
-        }
 
-        // Deadline warning - today only (time-sensitive, not repeating)
-        const warningMinutes = prayerEndMinutes - DEADLINE_WARNING_MINUTES;
-        if (warningMinutes > currentMinutes && warningMinutes < 24 * 60) {
-          const warningHours = Math.floor(warningMinutes / 60);
-          const warningMins = warningMinutes % 60;
-          const warningDate = new Date();
-          warningDate.setHours(warningHours, warningMins, 0, 0);
-
-          await Notifications.scheduleNotificationAsync({
-            identifier: `prayer-deadline-${prayer}`,
-            content: {
-              title: `${DEADLINE_WARNING_MINUTES} min left for ${prayer}`,
-              body: `Don't break your streak - complete ${prayer} now!`,
-              data: { prayer, type: 'deadline-warning' },
-              sound: 'default',
-              ...(Platform.OS === 'android' && { channelId: 'prayer-reminders' }),
-            },
-            trigger: {
-              type: Notifications.SchedulableTriggerInputTypes.DATE,
-              date: warningDate,
-            },
-          });
-
-          console.log(`Scheduled deadline warning for ${prayer} at ${warningHours}:${warningMins.toString().padStart(2, '0')}`);
+          // Deadline warning - today only (time-sensitive, not repeating)
+          const warningMinutes = prayerEndMinutes - DEADLINE_WARNING_MINUTES;
+          if (warningMinutes > currentMinutes && warningMinutes < 24 * 60) {
+            const warningDate = new Date();
+            warningDate.setHours(Math.floor(warningMinutes / 60), warningMinutes % 60, 0, 0);
+            await scheduleDeadlineWarning(prayer, warningDate);
+          }
         }
       }
     } catch (error) {
@@ -630,9 +666,12 @@ export function useNotifications(
     if (!enabled) {
       // Cancel all scheduled notifications when disabled
       await Notifications.cancelAllScheduledNotificationsAsync();
-    } else if (timings) {
+    } else {
+      // cancelAll above (on a previous switch-off) took the reflection reminder
+      // with it; put it back if the user still has it switched on.
+      if (reflectionReminderEnabled) await scheduleReflectionReminder();
       // Re-schedule when enabled
-      await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
+      if (timings) await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
     }
   };
 

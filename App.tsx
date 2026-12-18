@@ -31,6 +31,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Location from 'expo-location';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { usePrayerTimes, nextPrayerFrom, type PrayerTimesConfig, type Madhab, type PrayerMethodKey, PRAYER_METHODS } from './hooks/usePrayerTimes';
+import { nextPrayerInstant } from './lib/prayerCalc';
+import { detectMissedPrayers } from './lib/prayerRecord';
 import { useNotifications } from './hooks/useNotifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
@@ -301,6 +303,10 @@ const CD_SCRIM = 190;
 // have already done dhikr today, never within DHIKR_NUDGE_MIN_HOURS of the last
 // one, and then only on a chance roll so it never becomes a predictable part of
 // the routine. Works out to roughly twice a week.
+// How long an onboarding "yes, I prayed it" answer is honoured without
+// re-checking that the prayer's window is still open. See the hand-off effect.
+const FIRST_PRAYER_TRUST_MS = 2 * 60 * 60 * 1000;
+
 const DHIKR_NUDGE_KEY = '@GrowPray:dhikrNudgeLast';
 const DHIKR_STREAK_KEY_READONLY = '@GrowPray:dhikrStreak'; // owned by useDhikr
 const DHIKR_NUDGE_MIN_HOURS = 48;
@@ -2084,6 +2090,18 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
         prevTime.setDate(prevTime.getDate() - 1);
       }
 
+      // The strings above are wall-clock at the PRAYER LOCATION, but parseTime
+      // reads them on the DEVICE's clock. With a manually chosen city in another
+      // timezone that put the countdown out by the whole offset between the two
+      // (20h 54m shown for a prayer 1h 54m away). The absolute instants have no
+      // such ambiguity, so they win whenever the rolling window is available;
+      // the string maths above remains only as the fallback.
+      const exact = nextPrayerInstant(upcoming, now);
+      if (exact) {
+        nextTime = exact.at;
+        if (exact.previousAt) prevTime = exact.previousAt;
+      }
+
       // ── Ring progress: (now - prev) / (next - prev) ──
       const totalSpan = nextTime.getTime() - prevTime.getTime();
       const elapsed = now.getTime() - prevTime.getTime();
@@ -2108,7 +2126,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     updateCountdown();
     const interval = setInterval(updateCountdown, 1000); // Update every second
     return () => clearInterval(interval);
-  }, [timings, nextPrayer, prayerConfig?.manualCoords?.timezone]);
+  }, [timings, nextPrayer, upcoming, prayerConfig?.manualCoords?.timezone]);
 
   // ── Location-change guard ─────────────────────────────────────────────────────
   // When the user switches between cities (or clears manual override back to GPS)
@@ -2185,29 +2203,15 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       }
 
       // Check each prayer individually - detect missed prayers for freeze prompt
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      const yesterdayStr = yesterday.toDateString();
-      
       // Check if freeze resolution already happened today
       const storedFreezeResolved = await AsyncStorage.getItem('@GrowPray:freezeResolvedDate');
       const freezeAlreadyResolved = storedFreezeResolved === today;
 
-      let detectedMissed: string[] = [];
-
-      if (savedPrayersData && savedPrayersData.date === yesterdayStr) {
-        const completedYesterday = new Set(savedPrayersData.prayers);
-        const allPrayers = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-        
-        allPrayers.forEach(prayer => {
-          if (!completedYesterday.has(prayer)) {
-            detectedMissed.push(prayer);
-          }
-        });
-      } else if (savedPrayersData && savedPrayersData.date < yesterdayStr) {
-        // Data is older than yesterday - all streaks broken
-        detectedMissed = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-      }
+      // Compared as calendar days, not as toDateString() strings: those start
+      // with the weekday name, so `<` on them is alphabetical, and a record
+      // saved today was being read as "older than yesterday" on most days of
+      // the week - all five prayers flagged missed on every reopen.
+      const detectedMissed: string[] = detectMissedPrayers(savedPrayersData, new Date());
 
       if (detectedMissed.length > 0 && !freezeAlreadyResolved) {
         // Defer streak reset - let the freeze prompt handle it
@@ -2431,8 +2435,18 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     }
   };
 
-  const togglePrayerCompleted = async (prayer: string) => {
-    if (!canCompletePrayer(prayer)) return;
+  // Resolves to what actually happened, so callers (challenge progress, the
+  // dhikr nudge) act only on a real change: 'completed', 'uncompleted', or null
+  // when the tap was refused and nothing was recorded.
+  //
+  // `trusted` skips the open-window check. It exists for one caller: the
+  // onboarding hand-off, where the user answered "yes, I prayed it" while the
+  // window WAS open and it may have closed by the time the garden loads.
+  const togglePrayerCompleted = async (
+    prayer: string,
+    opts?: { trusted?: boolean },
+  ): Promise<'completed' | 'uncompleted' | null> => {
+    if (!opts?.trusted && !canCompletePrayer(prayer)) return null;
 
     const newCompleted = new Set(completedPrayers);
     const wasCompleted = newCompleted.has(prayer);
@@ -2450,7 +2464,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       //
       // Kept in dev builds only, where toggling a prayer off and back on is the
       // fastest way to exercise streaks, decay and the reward flow by hand.
-      if (!__DEV__) return;
+      if (!__DEV__) return null;
       newCompleted.delete(prayer);
     } else {
       // Completing a prayer
@@ -2546,6 +2560,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     } catch (error) {
       console.error('Error saving completed prayers:', error);
     }
+    return wasCompleted ? 'uncompleted' : 'completed';
   };
 
   // Hide reward popup
@@ -3702,13 +3717,25 @@ function AppInner() {
     }
   }, []);
 
-  const handleTogglePrayerWithChallenges = useCallback(async (prayer: string) => {
+  const handleTogglePrayerWithChallenges = useCallback(async (prayer: string, opts?: { trusted?: boolean }) => {
     const wasCompleted = prayerState.completedPrayers.has(prayer);
     const status = prayerState.getPrayerWindowStatus(prayer);
-    const isOnTime = status === 'active';
+    const isOnTime = !!opts?.trusted || status === 'active';
 
     // Execute prayer toggle - bypass time-window if debug mode is on
-    await (debugPrayersUnlocked ? prayerState.debugTogglePrayer(prayer) : prayerState.togglePrayerCompleted(prayer));
+    let outcome: 'completed' | 'uncompleted' | null;
+    if (__DEV__ && debugPrayersUnlocked) {
+      await prayerState.debugTogglePrayer(prayer);
+      outcome = wasCompleted ? 'uncompleted' : 'completed';
+    } else {
+      outcome = await prayerState.togglePrayerCompleted(prayer, opts);
+    }
+
+    // The tap changed nothing - a second tap on a logged prayer (un-logging is
+    // dev-only), or a window that closed between render and tap. Challenge
+    // progress must not move either: before this check, re-tapping a logged
+    // prayer ran the "undo" branch below and wound the day's challenges back.
+    if (!outcome) return;
 
     // Distinct prayers completed today AFTER this toggle. `completedPrayers` in
     // this closure is the pre-toggle set, so add/subtract the one we just changed.
@@ -3718,7 +3745,7 @@ function AppInner() {
       : prayerState.completedPrayers.size + 1;
 
     // Update challenges
-    if (wasCompleted) {
+    if (outcome === 'uncompleted') {
       challengesHook.undoPrayerCompletion(prayer, isOnTime, distinctCompletedToday);
     } else {
       challengesHook.recordPrayerCompletion(prayer, isOnTime, distinctCompletedToday);
@@ -3931,23 +3958,47 @@ function AppInner() {
   // prayer through the real togglePrayerCompleted path (XP, coins, streaks,
   // reward toast) once prayer times have loaded. If the window closed in the
   // meantime (rare), drop the flag quietly - never fake a completion.
-  const [pendingFirstPrayer, setPendingFirstPrayer] = useState<string | null>(null);
+  const [pendingFirstPrayer, setPendingFirstPrayer] = useState<{ prayer: string; answeredAt: number | null } | null>(null);
   useEffect(() => {
     if (showOnboarding !== false) return;
     AsyncStorage.getItem('@GrowPray:onboardingPrayerMarked')
-      .then((v) => { if (v) setPendingFirstPrayer(v); })
+      .then((v) => {
+        if (!v) return;
+        // Current format is { prayer, answeredAt }; builds before this stored
+        // the bare prayer name.
+        try {
+          const parsed = JSON.parse(v);
+          if (parsed && typeof parsed.prayer === 'string') {
+            setPendingFirstPrayer({
+              prayer: parsed.prayer,
+              answeredAt: typeof parsed.answeredAt === 'number' ? parsed.answeredAt : null,
+            });
+            return;
+          }
+        } catch { /* not JSON - legacy value */ }
+        setPendingFirstPrayer({ prayer: v, answeredAt: null });
+      })
       .catch(() => {});
   }, [showOnboarding]);
   useEffect(() => {
     if (!pendingFirstPrayer) return;
     if (!prayerState.stateLoaded || !prayerState.timings) return;
-    const p = pendingFirstPrayer;
+    const { prayer: p, answeredAt } = pendingFirstPrayer;
     setPendingFirstPrayer(null);
     AsyncStorage.removeItem('@GrowPray:onboardingPrayerMarked').catch(() => {});
     if (prayerState.completedPrayers.has(p)) return;
-    if (!prayerState.canCompletePrayer(p)) return;
-    prayerState.togglePrayerCompleted(p);
-  }, [pendingFirstPrayer, prayerState.stateLoaded, prayerState.timings, prayerState.completedPrayers]);
+    // Onboarding only asks about a prayer whose window is open, and tells the
+    // user it has been marked. If they then spend a few minutes on the offer
+    // and the window closes, that answer still stands - so a recent answer is
+    // honoured without re-checking the window. An old one (the app was left
+    // mid-onboarding and reopened hours later) must pass the normal check.
+    const age = answeredAt === null ? Infinity : Date.now() - answeredAt;
+    const recent = age >= 0 && age < FIRST_PRAYER_TRUST_MS;
+    if (!recent && !prayerState.canCompletePrayer(p)) return;
+    // Through the same wrapper as a tap on the prayer bar, so challenge
+    // progress counts the first prayer too.
+    handleTogglePrayerWithChallenges(p, { trusted: recent });
+  }, [pendingFirstPrayer, prayerState.stateLoaded, prayerState.timings, prayerState.completedPrayers, handleTogglePrayerWithChallenges]);
 
   const handleGardenRenderReady = useCallback(() => {
     setGardenRendered(true);
