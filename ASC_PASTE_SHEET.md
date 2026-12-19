@@ -2,7 +2,7 @@
 
 > **🟢 The app is live** (https://apps.apple.com/app/id6762623534) since 2026-11-23.
 > Everything below has been entered and approved. What App Store Connect actually
-> holds wins over this sheet: the trials there are **2 weeks**, not the 7 days below.
+> holds wins over this sheet.
 > Keep this sheet only as a reference for future listing edits.
 
 Everything you type into App Store Connect, ready to copy. Work top to bottom.
@@ -38,9 +38,9 @@ If the group doesn't exist: **Subscriptions → Create** → Group name `Grow Pr
 | Product ID | `growpray_premium_monthly` |
 | Duration | 1 Month |
 | Price | **$6.99** |
-| Free Trial | 7 Days (Introductory Offer → Free → 1 week) |
+| Free Trial | 14 Days (Introductory Offer → Free → 2 weeks) |
 | Display Name (en-US) | `Premium Monthly` |
-| Description (en-US) | `Unlimited garden, 2× coins, exclusive premium trees, monthly streak freezes` |
+| Description (en-US) | `Garden up to 21×21, premium trees, prayer insights` |
 
 ### Yearly
 | Field | Value |
@@ -49,7 +49,7 @@ If the group doesn't exist: **Subscriptions → Create** → Group name `Grow Pr
 | Product ID | `growpray_premium_yearly` |
 | Duration | 1 Year |
 | Price | **$44.99** |
-| Free Trial | 7 Days (Introductory Offer → Free → 1 week) |
+| Free Trial | 14 Days (Introductory Offer → Free → 2 weeks) |
 | Display Name (en-US) | `Premium Yearly` |
 | Description (en-US) | `All premium features — 46% savings vs monthly. Best value!` |
 
@@ -76,10 +76,9 @@ If the group doesn't exist: **Subscriptions → Create** → Group name `Grow Pr
 ## App Information
 | Field | Value |
 |---|---|
-| Name | `Grow Pray - Daily Prayer Tracker` |
-| Subtitle | `Grow a garden through prayer` |
-| Primary Category | Health & Fitness |
-| Secondary Category | Lifestyle |
+| Name | `Grow Pray: Salah Tracker` |
+| Subtitle | `Prayer Times & Living Garden` |
+| Primary Category | Lifestyle |
 | Privacy Policy URL | `https://growpray.com/privacy-policy.html` |
 
 ## Pricing & Availability
@@ -87,58 +86,54 @@ If the group doesn't exist: **Subscriptions → Create** → Group name `Grow Pr
 
 ## Version 1.0 — Promotional Text
 ```
-Build a beautiful garden by praying on time. Track all 5 daily prayers, grow rare trees, and maintain streaks that bloom into something amazing. 🌳🕌
+See local prayer times, log your salah and watch a garden grow. No account or ads. Start free on iPhone.
 ```
 
 ## Version 1.0 — Description
 ```
-Grow Pray turns your daily prayers into a living, growing garden. Every salah you complete on time plants and grows a tree in your personal garden — miss one, and it withers.
+Grow Pray shows your local prayer times, lets you log each salah, and grows a pixel-art garden as you keep going.
 
-🌿 PRAYER TRACKING MADE BEAUTIFUL
-• Track all 5 daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
-• Accurate prayer times based on your location
-• Smart notifications before each prayer window closes
+🌿 PRAYER TRACKING
+• Log all 5 daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
+• Prayer times for where you are, calculated on your iPhone
+• Standard or Hanafi Asr
+• Reminders when a prayer begins and before its time ends
 
 🌳 GROW YOUR GARDEN
 • Start with a 5×5 garden and expand it as you keep praying
-• Earn XP and coins for every prayer completed
-• Plant unique tree varieties from the Garden Shop
-• Watch trees grow through 4 stages as you stay consistent
+• Earn XP and coins for every prayer you log on time
+• Plant trees from the Garden Shop
+• Watch each tree grow through 4 stages
 
 🔥 STREAKS & CHALLENGES
-• Track individual streaks for each of the 5 prayers
-• Weekly challenges with bonus coin rewards
-• Consistency multiplier — the more perfect days, the bigger the rewards
-• Milestone celebrations at 7, 30, and 100 day streaks
-
-🏪 GARDEN SHOP
-• Spend coins on rare tree types for your garden
-• Purchase streak freezes to protect your hard-earned streaks
-• Unlock garden expansions to grow your paradise
-
-💎 PREMIUM FEATURES
-• Unlimited garden size
-• 2× coin earning rate
-• Exclusive premium tree varieties
-• 3 free streak freezes every month
-• Save and annotate your favourite verses
-• Custom dhikr targets and dhikr streaks
-• Prayer insights and trends
+• A separate streak for each of the 5 prayers
+• Daily and weekly challenges that earn coins
+• An XP multiplier that builds with each run of complete days
+• Coin bonuses at 7, 30 and 100 day streaks
+• Streak freezes, used automatically if you miss a prayer
 
 🧭 WORSHIP TOOLS
-• Qibla compass to find the direction of the Kaaba
-• Digital tasbih counter for your daily dhikr
-• Authentic duas and adhkar: after salah, morning, evening, before sleep, and travel
+• Qibla compass
+• The full Qur'an in Arabic and English
+• Selected hadith from Imam al-Nawawi's Forty
+• Digital tasbih counter for your dhikr
+• Duas and adhkar: after salah, morning, evening, before sleep, and travel
 • A daily ayah or hadith to reflect on
 
-Built with love for the Muslim community. No ads. Your data stays on your device.
+💎 PREMIUM (OPTIONAL)
+• A garden up to 21×21 (free gardens go up to 7×7)
+• Golden and Cedar trees
+• Prayer insights and trends
+• Save verses and add your own notes
+• Custom dhikr targets and dhikr streaks
+• Two-week free trial on both the monthly and yearly plans
 
-Start growing your garden today. 🌿
+No account. No ads. Your prayer history is stored on your iPhone.
 ```
 
 ## Version 1.0 — Keywords
 ```
-prayer,islam,muslim,salah,tracker,garden,streak,habit,ramadan,quran,deen,islamic,fajr,spiritual
+muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habit,streak
 ```
 
 ## Version 1.0 — Support URL & Marketing URL
@@ -177,7 +172,7 @@ To test the app:
 3. Visit the Shop (bag icon) to see purchasable trees and items
 
 Subscription: $6.99/month or $44.99/year with a 14-day free trial.
-Premium unlocks unlimited garden size, 2× coins, and exclusive trees.
+Premium unlocks a garden up to 21×21, 2× base coins per prayer, and exclusive trees.
 
 No login required. All data is stored locally on device. No ads.
 ```
@@ -188,11 +183,16 @@ No login required. All data is stored locally on device. No ads.
 - Complete the questionnaire choosing "None" for all content types → results in **4+**.
 
 ## App Privacy (the "Data Collection" section)
-- The app stores everything locally and has no accounts/ads/analytics server.
-- If you collect **no** data that leaves the device, you can answer **"Data Not Collected."**
-  (Location is used on-device to compute prayer times and is not transmitted — so it is not
-  "collected" in Apple's sense. If unsure on any specific question here, pause and ask me
-  before answering, since this is a legal attestation.)
+- Do **not** answer "Data Not Collected". Prayer history and the garden stay on the phone, but
+  the app sends anonymous usage events to PostHog (`hooks/analytics.ts`) and purchase data to
+  RevenueCat (`hooks/usePremium.ts`).
+- Check that the live answers cover at least **Product Interaction** and **Purchase History**,
+  plus the random install identifier each service uses. None of it is used for tracking, and none
+  of it is linked to a name or account.
+- With automatic location, coordinates go to Apple's geocoder to find the country. They are not
+  sent to us or to PostHog.
+- This is a legal declaration, so the account holder should confirm each answer against
+  `privacy-policy.html` before saving.
 
 ## Build
 - Under **Build**, click **+** and attach **Build #10** (once it's finished processing in

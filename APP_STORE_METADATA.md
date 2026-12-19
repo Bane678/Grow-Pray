@@ -3,19 +3,18 @@
 ## App Store Connect Info
 
 ### App Name
-**Grow Pray - Daily Prayer Tracker**
+**Grow Pray: Salah Tracker**
 
 ### Subtitle (30 chars max)
-**Grow a garden through prayer**
+**Prayer Times & Living Garden**
 
 ### Keywords (100 chars max, comma-separated)
 ```
-prayer,islam,muslim,salah,tracker,garden,streak,habit,ramadan,quran,deen,islamic,fajr,spiritual
+muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habit,streak
 ```
 
 ### Category
-Primary: **Health & Fitness**
-Secondary: **Lifestyle**
+Primary: **Lifestyle**
 
 ### Age Rating
 **4+** (no objectionable content)
@@ -26,53 +25,49 @@ Secondary: **Lifestyle**
 
 **Short (Promotional Text - 170 chars):**
 ```
-Build a beautiful garden by praying on time. Track all 5 daily prayers, grow rare trees, and maintain streaks that bloom into something amazing. 🌳🕌
+See local prayer times, log your salah and watch a garden grow. No account or ads. Start free on iPhone.
 ```
 
 **Full Description:**
 ```
-Grow Pray turns your daily prayers into a living, growing garden. Every salah you complete on time plants and grows a tree in your personal garden — miss one, and it withers.
+Grow Pray shows your local prayer times, lets you log each salah, and grows a pixel-art garden as you keep going.
 
-🌿 PRAYER TRACKING MADE BEAUTIFUL
-• Track all 5 daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
-• Accurate prayer times based on your location
-• Smart notifications before each prayer window closes
+🌿 PRAYER TRACKING
+• Log all 5 daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
+• Prayer times for where you are, calculated on your iPhone
+• Standard or Hanafi Asr
+• Reminders when a prayer begins and before its time ends
 
 🌳 GROW YOUR GARDEN
 • Start with a 5×5 garden and expand it as you keep praying
-• Earn XP and coins for every prayer completed
-• Plant unique tree varieties from the Garden Shop
-• Watch trees grow through 4 stages as you stay consistent
+• Earn XP and coins for every prayer you log on time
+• Plant trees from the Garden Shop
+• Watch each tree grow through 4 stages
 
 🔥 STREAKS & CHALLENGES
-• Track individual streaks for each of the 5 prayers
-• Weekly challenges with bonus coin rewards
-• Consistency multiplier — the more perfect days, the bigger the rewards
-• Milestone celebrations at 7, 30, and 100 day streaks
-
-🏪 GARDEN SHOP
-• Spend coins on rare tree types for your garden
-• Purchase streak freezes to protect your hard-earned streaks
-• Unlock garden expansions to grow your paradise
-
-💎 PREMIUM FEATURES
-• Unlimited garden size
-• 2× coin earning rate
-• Exclusive premium tree varieties
-• 3 free streak freezes every month
-• Prayer insights and trends
-• Save and annotate your favourite verses
-• Custom dhikr targets and dhikr streaks
+• A separate streak for each of the 5 prayers
+• Daily and weekly challenges that earn coins
+• An XP multiplier that builds with each run of complete days
+• Coin bonuses at 7, 30 and 100 day streaks
+• Streak freezes, used automatically if you miss a prayer
 
 🧭 WORSHIP TOOLS
-• Qibla compass to find the direction of the Kaaba
-• Digital tasbih counter for your daily dhikr
-• Authentic duas and adhkar: after salah, morning, evening, before sleep, and travel
+• Qibla compass
+• The full Qur'an in Arabic and English
+• Selected hadith from Imam al-Nawawi's Forty
+• Digital tasbih counter for your dhikr
+• Duas and adhkar: after salah, morning, evening, before sleep, and travel
 • A daily ayah or hadith to reflect on
 
-Built with love for the Muslim community. No ads. Your data stays on your device.
+💎 PREMIUM (OPTIONAL)
+• A garden up to 21×21 (free gardens go up to 7×7)
+• Golden and Cedar trees
+• Prayer insights and trends
+• Save verses and add your own notes
+• Custom dhikr targets and dhikr streaks
+• Two-week free trial on both the monthly and yearly plans
 
-Start growing your garden today. 🌿
+No account. No ads. Your prayer history is stored on your iPhone.
 ```
 
 ---
@@ -133,7 +128,7 @@ Capture on the phone (side + volume up), name them 01..08 in this order, then (o
 - **Product ID:** `growpray_premium_monthly`
 - **Price:** $6.99/month
 - **Free Trial:** 14 days
-- **Description:** Unlimited garden, 2× coins, premium trees, monthly streak freezes
+- **Description:** Garden up to 21×21, premium trees, prayer insights
 
 ### Yearly Plan
 - **Reference Name:** Grow Pray Premium Yearly
@@ -172,7 +167,7 @@ To test:
 4. Visit the Shop to see purchasable items
 
 Subscription: The app offers a premium subscription ($6.99/month or $44.99/year)
-with a 14-day free trial. Premium unlocks unlimited garden size, 2× coins,
+with a 14-day free trial. Premium unlocks a garden up to 21×21, 2× base coins per prayer,
 and exclusive tree varieties (Golden Tree and Ancient Cedar).
 
 No login required. All data is stored locally on device.
