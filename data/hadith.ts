@@ -13,8 +13,6 @@
 // (incl. al-Albani), so it is intentionally EXCLUDED despite appearing in the
 // printed collection. Numbering below therefore skips 41.
 //
-// So this is a selection, and must not be described in the app as the full Forty.
-//
 // No network requests — everything is bundled on-device and reviewable in the
 // diff. Contains no images of faces, animals, or humans.
 
