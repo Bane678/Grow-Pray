@@ -119,14 +119,18 @@ Grow Pray is on the iPhone App Store (https://apps.apple.com/app/id6762623534),
 free to download, website growpray.com.
 - Praying each of the 5 prayers on time grows an isometric garden; it expands
   as you stay consistent. 8 tree species, 4 growth stages.
-- Accurate prayer times for your location, with madhab and calculation method
-  settings, and reminders before a prayer window closes.
+- Accurate prayer times for your location, with a Standard or Hanafi
+  Asr setting (the calculation method is chosen automatically), and reminders before a prayer window closes.
 - Per-prayer streaks, streak freezes, daily and weekly challenges, coins and XP.
-- Qibla compass; full Qur'an (114 surahs, Arabic and English); Nawawi's 40
-  Hadith with grades and sources; dhikr / tasbih counter with adhkar.
-- Rest Period pauses streaks and notifications when you can't pray, so a
-  break never breaks your progress. (A respectful angle for Muslim women; talk
-  about it gently and plainly.)
+- Qibla compass; full Qur'an (114 surahs, Arabic and English); a selection
+  from Nawawi's Forty Hadith with grades and sources; dhikr / tasbih counter with adhkar.
+- Period Mode, for sisters during their period: streaks are held, prayer
+  reminders stop and the garden does not fade. She chooses 1 to 60 days and can
+  end it early. It is NOT for travel or illness. Talk about it gently and
+  plainly, as "the days you're not praying", never "a week off prayer". Only
+  post about it once the build with Period Mode is live on the App Store.
+- A prayer whose time has passed can be logged as "made up" the same day. It
+  earns a little XP and does not keep the streak. (Same build as Period Mode.)
 - The day/night sky in the app follows the real time of day.
 - Premium exists (2-week trial). Don't quote prices in posts.
 

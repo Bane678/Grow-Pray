@@ -111,6 +111,7 @@ Grow Pray shows your local prayer times, lets you log each salah, and grows a pi
 • An XP multiplier that builds with each run of complete days
 • Coin bonuses at 7, 30 and 100 day streaks
 • Streak freezes, used automatically if you miss a prayer
+• Period Mode for sisters: streaks held, reminders paused, garden kept
 
 🧭 WORSHIP TOOLS
 • Qibla compass
@@ -123,6 +124,7 @@ Grow Pray shows your local prayer times, lets you log each salah, and grows a pi
 💎 PREMIUM (OPTIONAL)
 • A garden up to 21×21 (free gardens go up to 7×7)
 • Golden and Cedar trees
+• 3 streak freezes every month
 • Prayer insights and trends
 • Save verses and add your own notes
 • Custom dhikr targets and dhikr streaks
