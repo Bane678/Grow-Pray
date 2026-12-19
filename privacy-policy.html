@@ -23,12 +23,12 @@
 </head>
 <body>
   <h1>🌿 Grow Pray — Privacy Policy</h1>
-  <p class="date">Effective Date: December 1, 2026</p>
+  <p class="date">Effective Date: December 19, 2026</p>
 
   <p>Grow Pray ("we", "us", "the app") is committed to protecting your privacy. This policy explains what data we collect and how we use it.</p>
 
   <h2>1. Data We Collect</h2>
-  <p><strong>Location Data:</strong> We request your device location solely to calculate accurate prayer times for your area. Prayer times are computed entirely on your device. If you use automatic location, your coordinates <strong>never leave your device</strong>.</p>
+  <p><strong>Location Data:</strong> We request your device location solely to calculate accurate prayer times for your area. Prayer times are computed entirely on your device. If you use automatic location, your coordinates are sent to Apple's geocoding service, only to look up which country you are in so the app can choose the right calculation method. They are sent to no one else, and we never receive them.</p>
   <p><strong>Manual City Search (optional):</strong> If you choose to search for a city manually in Settings instead of using automatic location, the city name you type is sent to OpenStreetMap's Nominatim service to find matching places, and the coordinates of the city you select are sent to TimeAPI.io to determine that city's timezone. This happens only when you actively search for a city. These requests contain no name, device identifier, or prayer data, and we do not store or receive the results ourselves. See Section 4.</p>
   <p><strong>Prayer &amp; Progress Data:</strong> Your prayer completions, streaks, coins, garden progress, the display name you optionally enter during onboarding, and your settings are stored locally on your device using on-device storage. This data never leaves your device.</p>
   <p><strong>Anonymous App Usage Diagnostics:</strong> To fix bugs and understand where users drop off during setup, the app sends anonymous product-interaction events (such as which onboarding screen was viewed, whether permissions were granted, and whether a subscription screen was viewed or completed) using a randomly generated install identifier via PostHog EU Cloud. These events never contain your name, email, location, quiz answers, or prayer logs, and are never used for cross-app advertising or tracking.</p>
@@ -57,7 +57,7 @@
     <li><strong>OpenStreetMap (Nominatim)</strong> — used <em>only</em> when you manually search for a city in Settings. It receives the city name you type in order to return matching places. It does not receive your device location, name, or prayer data. See <a href="https://osmfoundation.org/wiki/Privacy_Policy">the OSM Foundation Privacy Policy</a>.</li>
     <li><strong>TimeAPI.io</strong> — used <em>only</em> when you select a city from a manual search. It receives the coordinates of that selected city in order to return its timezone, so prayer times display in the city's local time. It does not receive your device location, name, or prayer data. See <a href="https://www.timeapi.io/">timeapi.io</a>.</li>
   </ul>
-  <p>Prayer times themselves are always calculated on-device using an open-source astronomical library. No prayer-time service ever receives your location, and if you use automatic location rather than manual city search, no external service receives location data at all.</p>
+  <p>Prayer times themselves are always calculated on-device using an open-source astronomical library. No prayer-time service ever receives your location, and if you use automatic location rather than manual city search, your coordinates go only to Apple's geocoding service, to look up your country.</p>
 
   <h2>5. Children's Privacy</h2>
   <p>Grow Pray does not knowingly collect data from children under 13. The app is rated 4+ and is suitable for all ages.</p>
