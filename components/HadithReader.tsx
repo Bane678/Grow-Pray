@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, FlatList, ScrollView } from '
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { FONTS } from '../theme/typography';
-import { getHadiths, Hadith, HADITH_COLLECTION, gradeLabel } from '../data/hadith';
+import { getHadiths, Hadith, HADITH_COLLECTION, gradeLabel, hadithHeading } from '../data/hadith';
 import type { ReadingState } from '../hooks/useReading';
 
 // Sage accent for hadith - matches KIND_ACCENT.hadith in the hub.
@@ -52,7 +52,7 @@ const HadithRow = React.memo(function HadithRow({
       <View style={{ flex: 1, minWidth: 0 }}>
         {/* The opening words are what people actually recognise a hadith by -
             far more than its number or its narrator. */}
-        <Text style={styles.indexTitle} numberOfLines={2}>{hadith.translation}</Text>
+        <Text style={styles.indexTitle} numberOfLines={2}>{hadithHeading(hadith)}</Text>
         <Text style={styles.indexMeta} numberOfLines={1}>{hadith.narrator}</Text>
         {(isResume || bookmarked) && (
           <View style={styles.rowTags}>
@@ -213,7 +213,7 @@ export function HadithReader({ isSaved, toggleSave, onOpenAnnotate, reading }: H
                     activeOpacity={0.8}
                   >
                     <Text style={styles.bmRef}>{h.number}</Text>
-                    <Text style={styles.bmName} numberOfLines={1}>{h.translation}</Text>
+                    <Text style={styles.bmName} numberOfLines={1}>{hadithHeading(h)}</Text>
                     <TouchableOpacity
                       onPress={() => onToggleBookmark(h.id)}
                       hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
@@ -343,6 +343,9 @@ export function HadithReader({ isSaved, toggleSave, onOpenAnnotate, reading }: H
             <Text style={styles.narrator}>{active.narrator}</Text>
             <Text style={styles.source}>{active.source}</Text>
           </View>
+          {active.credit ? (
+            <Text style={styles.credit}>Text and translation: {active.credit}</Text>
+          ) : null}
         </View>
 
         {next && (
@@ -350,7 +353,7 @@ export function HadithReader({ isSaved, toggleSave, onOpenAnnotate, reading }: H
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={styles.nextLabel}>Next hadith</Text>
               <Text style={styles.nextName} numberOfLines={1}>
-                {next.number}. {next.translation}
+                {next.number}. {hadithHeading(next)}
               </Text>
             </View>
             <MaterialCommunityIcons name="arrow-right" size={20} color={HADITH_ACCENT} />
@@ -556,4 +559,5 @@ const styles = StyleSheet.create({
   footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 },
   narrator: { fontSize: 12, fontWeight: '700', color: 'rgba(232,224,214,0.6)' },
   source: { fontSize: 11, color: HADITH_ACCENT, fontWeight: '600' },
+  credit: { fontSize: 10.5, color: 'rgba(232,224,214,0.45)', marginTop: 8 },
 });

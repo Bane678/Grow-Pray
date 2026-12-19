@@ -13,6 +13,12 @@
 // (incl. al-Albani), so it is intentionally EXCLUDED despite appearing in the
 // printed collection. Numbering below therefore skips 41.
 //
+// SOURCE OF 4, 8, 14 AND 22: copied word for word from HadeethEnc.com (Arabic and
+// English, v1.25.0, December 2026). Its terms let the text be republished only if
+// it is unchanged and the site and version are credited, so never shorten or edit
+// these four, and keep HADEETHENC_CREDIT showing wherever they appear.
+// https://hadeethenc.com/en/home ("Terms and Policies")
+//
 // No network requests — everything is bundled on-device and reviewable in the
 // diff. Contains no images of faces, animals, or humans.
 
@@ -29,12 +35,21 @@ export interface Hadith {
   grade: HadithGrade;  // against the collection's established grading
   source: string;  // precise citation (collection + number)
   theme: ReflectionTheme;  // reuse reflections' themes for parity
+  title?: string;  // heading for lists, when the translation opens with the chain
+  credit?: string;  // publisher credit that must be shown with the text
 }
 
 export const HADITH_COLLECTION = {
   title: "Al-Arba'in al-Nawawiyya",
   subtitle: "Imam al-Nawawi's Forty Hadith",
 } as const;
+
+const HADEETHENC_CREDIT = 'HadeethEnc.com v1.25.0';
+
+/** What to call a hadith in a list: its title, or its opening words. */
+export function hadithHeading(h: Hadith): string {
+  return h.title ?? h.translation;
+}
 
 export function hadithId(n: number): string {
   return `h_nw_${n}`;
@@ -78,6 +93,21 @@ export const HADITHS: Hadith[] = [
     theme: 'prayer',
   },
   {
+    id: 'h_nw_4',
+    number: 4,
+    // HadeethEnc.com 66513, word for word
+    title: 'The creation of each one of you is brought together in his mother\'s womb for forty days',
+    arabic:
+      'عَنْ أَبِي عَبْدِ الرَّحْمَنِ عَبْدِ اللَّهِ بْنِ مَسْعُودٍ رَضِيَ اللَّهُ عَنْهُ قَالَ: حَدَّثَنَا رَسُولُ اللَّهِ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ وَهُوَ الصَّادِقُ المَصْدُوقُ: «إِنَّ أَحَدَكُمْ يُجْمَعُ خَلْقُهُ فِي بَطْنِ أُمِّهِ أَرْبَعِينَ يَوْمًا، ثُمَّ يَكُونُ عَلَقَةً مِثْلَ ذَلِكَ، ثُمَّ يَكُونُ مُضْغَةً مِثْلَ ذَلِكَ، ثُمَّ يُرْسَلُ إلَيْهِ المَلَكُ فَيَنْفُخُ فِيهِ الرُّوحَ، وَيُؤْمَرُ بِأَرْبَعِ كَلِمَاتٍ: بِكَتْبِ رِزْقِهِ، وَأَجَلِهِ، وَعَمَلِهِ، وَشَقِيٍّ أَوْ سَعِيدٍ؛ فَوَالَّذِي لَا إلَهَ غَيْرُهُ إنَّ أَحَدَكُمْ لَيَعْمَلُ بِعَمَلِ أَهْلِ الجَنَّةِ حَتَّى مَا يَكُونُ بَيْنَهُ وَبَيْنَهَا إلَّا ذِرَاعٌ فَيَسْبِقُ عَلَيْهِ الكِتَابُ فَيَعْمَلُ بِعَمَلِ أَهْلِ النَّارِ فَيَدْخُلُهَا، وَإِنَّ أَحَدَكُمْ لَيَعْمَلُ بِعَمَلِ أَهْلِ النَّارِ حَتَّى مَا يَكُونُ بَيْنَهُ وَبَيْنَهَا إلَّا ذِرَاعٌ، فَيَسْبِقُ عَلَيْهِ الكِتَابُ فَيَعْمَلُ بِعَمَلِ أَهْلِ الجَنَّةِ فَيَدْخُلُهَا».',
+    translation:
+      'Abu ‘Abdur-Rahmān ‘Abdullah ibn Mas‘ūd (may Allah be pleased with him) reported: The Messenger of Allah (ﷺ) related to us, and he is the truthful and the trusted one; he said: "The creation of each one of you is brought together in his mother\'s womb for forty days. Then, he becomes a clinging clot for a similar period, then a lump (of flesh) for a similar period. Then, the angel is sent to him, who breathes life into him and is commanded to write down four things: his provision, lifespan, deeds, and whether miserable or happy. By the One other than Whom there is no god, one of you would do the deeds of the people of Paradise until he is only an arm\'s length away from it, but the predestination overtakes him, causing him to do the deed of the people of Hellfire, and he enters it; and one of you would do the deeds of the people of Hellfire until he is only an arm\'s length away from it, but the predestination overtakes him, causing him to do the deed of the people of Paradise, and he enters it."',
+    narrator: "Abdullah ibn Mas'ud (RA)",
+    grade: 'sahih',
+    source: 'Nawawi 4 · Bukhari 3208 & Muslim 2643',
+    theme: 'general',
+    credit: HADEETHENC_CREDIT,
+  },
+  {
     id: 'h_nw_5',
     number: 5,
     arabic: 'مَنْ أَحْدَثَ فِي أَمْرِنَا هَذَا مَا لَيْسَ مِنْهُ فَهُوَ رَدٌّ',
@@ -110,6 +140,21 @@ export const HADITHS: Hadith[] = [
     grade: 'sahih',
     source: 'Nawawi 7 · Muslim 55',
     theme: 'general',
+  },
+  {
+    id: 'h_nw_8',
+    number: 8,
+    // HadeethEnc.com 4211, word for word
+    title: 'I have been commanded to fight people until they testify that there is no god but Allah and that Muhammad is the Messenger of Allah, establish prayer, and pay Zakah',
+    arabic:
+      'عَنِ ابْنِ عُمَرَ رضي الله عنهما أَنَّ رَسُولَ اللَّهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ قَالَ: «أُمِرْتُ أَنْ أُقَاتِلَ النَّاسَ حَتَّى يَشْهَدُوا أَنْ لاَ إِلَهَ إِلَّا اللَّهُ، وَأَنَّ مُحَمَّدًا رَسُولُ اللَّهِ، وَيُقِيمُوا الصَّلاَةَ، وَيُؤْتُوا الزَّكَاةَ، فَإِذَا فَعَلُوا ذَلِكَ عَصَمُوا مِنِّي دِمَاءَهُمْ وَأَمْوَالَهُمْ إِلَّا بِحَقِّ الإِسْلاَمِ، وَحِسَابُهُمْ عَلَى اللَّهِ».',
+    translation:
+      'Ibn ‘Umar (may Allah be pleased with him and his father) reported that the Messenger of Allah (may Allah\'s peace and blessings be upon him) said: "I have been commanded to fight people until they testify that there is no god but Allah and that Muhammad is the Messenger of Allah, establish prayer, and pay Zakah; if they do so, they protect their blood and properties from me, except through the right of Islam; and their reckoning is with Allah."',
+    narrator: 'Ibn Umar (RA)',
+    grade: 'sahih',
+    source: 'Nawawi 8 · Bukhari 25 & Muslim 22',
+    theme: 'general',
+    credit: HADEETHENC_CREDIT,
   },
   {
     id: 'h_nw_9',
@@ -168,6 +213,21 @@ export const HADITHS: Hadith[] = [
     grade: 'sahih',
     source: 'Nawawi 13 · Bukhari 13 & Muslim 45',
     theme: 'general',
+  },
+  {
+    id: 'h_nw_14',
+    number: 14,
+    // HadeethEnc.com 4714, word for word
+    title: 'The blood of a Muslim is inviolable except by one of three',
+    arabic:
+      'عَنِ ابنِ مَسعُودٍ رَضِيَ اللَّهُ عَنْهُ قَالَ: قَالَ رَسُولُ اللهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ: «لَا يَحِلُّ دَمُ امْرِئٍ مُسْلِمٍ إِلَّا بِإِحْدَى ثَلَاثٍ: الثَّيِّبُ الزَّانِي، وَالنَّفْسُ بِالنَّفْسِ، وَالتَّارِكُ لِدِينِهِ المُفَارِقُ لِلْجَمَاعَةِ».',
+    translation:
+      'Ibn Mas‘ūd (may Allah be pleased with him) reported: The Messenger of Allah (ﷺ) said: "The blood of a Muslim is inviolable except by one of three: adultery of a married person, a life for a life (homicide), and abandoning Islam and separating from the Islamic body.\'\'',
+    narrator: "Abdullah ibn Mas'ud (RA)",
+    grade: 'sahih',
+    source: 'Nawawi 14 · Bukhari 6878 & Muslim 1676',
+    theme: 'general',
+    credit: HADEETHENC_CREDIT,
   },
   {
     id: 'h_nw_15',
@@ -248,6 +308,21 @@ export const HADITHS: Hadith[] = [
     grade: 'sahih',
     source: 'Nawawi 21 · Muslim 38',
     theme: 'general',
+  },
+  {
+    id: 'h_nw_22',
+    number: 22,
+    // HadeethEnc.com 66525, word for word
+    title: 'If I were to pray the obligatory prayers, fast Ramadan, adopt the lawful, as lawful and adopt the unlawful as unlawful',
+    arabic:
+      'عَنْ أَبِي عَبْدِ اللَّهِ جَابِرِ بْنِ عَبْدِ اللَّهِ الْأَنْصَارِيِّ رَضِيَ اللَّهُ عَنْهُمَا: أَنَّ رَجُلًا سَأَلَ رَسُولَ اللهِ صَلَّى اللهُ عَلَيْهِ وَسَلَّمَ، فَقَالَ: أَرَأَيْتَ إِذَا صَلَّيْتُ المَكْتُوبَاتِ، وَصُمْتُ رَمَضَانَ، وَأَحْلَلْتُ الحَلَالَ، وَحَرَّمْتُ الحَرَامَ، وَلَمْ أَزِدْ عَلَى ذَلِكَ شَيْئًا، أَأَدْخُلُ الجَنَّةَ؟ قَالَ: «نَعَمْ».',
+    translation:
+      'Abu ‘Abdullah Jābir ibn ‘Abdullah al-Ansāri (may Allah be pleased with him and his father) reported: A man asked the Messenger of Allah (ﷺ) and said: If I were to pray the obligatory prayers, fast Ramadan, adopt the lawful, as lawful and adopt the unlawful as unlawful, and do not do anything else beyond that, will I enter Paradise? He said: "Yes."',
+    narrator: 'Jabir ibn Abdullah (RA)',
+    grade: 'sahih',
+    source: 'Nawawi 22 · Muslim 15',
+    theme: 'prayer',
+    credit: HADEETHENC_CREDIT,
   },
   {
     id: 'h_nw_23',
@@ -498,6 +573,6 @@ export function getHadithAsReflection(id: string): Reflection | null {
     theme: h.theme,
     arabic: h.arabic,
     translation: h.translation,
-    source: `${h.source} · ${gradeLabel(h.grade)}`,
+    source: [h.source, gradeLabel(h.grade), h.credit].filter(Boolean).join(' · '),
   };
 }
