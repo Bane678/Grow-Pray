@@ -13,6 +13,9 @@
 // (incl. al-Albani), so it is intentionally EXCLUDED despite appearing in the
 // printed collection. Numbering below therefore skips 41.
 //
+// ALSO ABSENT: 4, 8, 14 and 22. No reason was recorded, so this is a selection
+// (37 of 42) and must not be described in the app as the full Forty.
+//
 // No network requests — everything is bundled on-device and reviewable in the
 // diff. Contains no images of faces, animals, or humans.
 
@@ -33,7 +36,7 @@ export interface Hadith {
 
 export const HADITH_COLLECTION = {
   title: "Al-Arba'in al-Nawawiyya",
-  subtitle: "Imam al-Nawawi's Forty Hadith",
+  subtitle: "Selected hadith from Imam al-Nawawi's Forty",
 } as const;
 
 export function hadithId(n: number): string {

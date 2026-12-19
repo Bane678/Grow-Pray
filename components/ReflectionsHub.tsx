@@ -249,7 +249,7 @@ export function ReflectionsHub({
                 {tab === 'quran'
                   ? '114 surahs · read, save & annotate'
                   : tab === 'hadith'
-                  ? "Nawawi's 40 · authenticated & cited"
+                  ? "Selected from Nawawi's Forty · cited"
                   : `${savedCount} saved · your collection`}
               </Text>
             </View>
