@@ -72,7 +72,8 @@ export function useReviewPrompt() {
         const next = recordAsk(current, now);
         state.current = next;
         await AsyncStorage.setItem(REVIEW_PROMPT_KEY, JSON.stringify(next));
-        track('review_prompt_requested', { moment });
+        // Not which moment: one of them is only reached by answering "I prayed".
+        track('review_prompt_requested');
         await StoreReview.requestReview();
       } catch {
         // Never let a rating prompt break the app.
