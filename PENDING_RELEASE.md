@@ -38,6 +38,7 @@ the old app first, or the garden goes with it.
 - [ ] The three trees sway and each drops its own leaves. The page is the same solid navy by day and by night.
 - [ ] Tap Asr time. A small dark menu opens. Choose Hanafi, check the Asr time moves later, then change it back.
 - [ ] Tap Location. A sheet slides up. Search for a city, choose it, and the row shows its name. Swipe the sheet down to close it.
+- [ ] In the Location sheet, search for Cairo and choose it. It is refused, with a message that its clock is 2 hours ahead of your phone's. Then choose a city in the UK: it works.
 - [ ] Swipe in from the left edge to go back to the garden. The back button does the same.
 - [ ] iPhone Settings, Accessibility, Motion, Reduce Motion on. The trees stand still and no leaves fall. Turn it off again.
 

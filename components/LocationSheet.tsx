@@ -34,6 +34,7 @@ export function LocationSheet({
   onClose,
   manualCity,
   locationOff,
+  cityOffClock,
   onSearch,
   onSelect,
   onUseCurrent,
@@ -43,14 +44,18 @@ export function LocationSheet({
   manualCity: string;
   /** The app has no location to use, so it is showing London's times. */
   locationOff: boolean;
+  /** The chosen city's clock differs from the phone's, so it is not being used. */
+  cityOffClock: boolean;
   onSearch: (city: string) => Promise<CityResult[]>;
-  onSelect: (result: CityResult) => Promise<void>;
+  /** Saves the city, or returns why it can't be used. */
+  onSelect: (result: CityResult) => Promise<string | null>;
   onUseCurrent: () => void;
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CityResult[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [choosing, setChoosing] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
   // Goes up whenever the sheet opens or the text changes, so a slow answer to
   // an old search can never land on top of a newer one.
   const request = useRef(0);
@@ -62,6 +67,7 @@ export function LocationSheet({
     setResults(null);
     setSearching(false);
     setChoosing(null);
+    setProblem(null);
   }, [visible]);
 
   const changeQuery = (text: string) => {
@@ -70,6 +76,7 @@ export function LocationSheet({
     setResults(null);
     setSearching(false);
     setChoosing(null);
+    setProblem(null);
   };
 
   const search = async () => {
@@ -87,9 +94,17 @@ export function LocationSheet({
     Haptics.selectionAsync();
     const mine = ++request.current;
     setChoosing(index);
-    await onSelect(result);
+    setProblem(null);
+    const reason = await onSelect(result);
     // Closed and reopened while it was saving: leave the new visit alone.
-    if (mine === request.current) onClose();
+    if (mine !== request.current) return;
+    if (reason) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      setChoosing(null);
+      setProblem(reason);
+      return;
+    }
+    onClose();
   };
 
   const chosen = manualCity ? splitPlace(manualCity) : null;
@@ -182,8 +197,19 @@ export function LocationSheet({
                 </Group>
               </View>
               {chosen && (
-                <Group heading="Chosen city">
-                  <Row label={chosen.city} detail={chosen.region} end="check" selected onPress={onClose} />
+                <Group
+                  heading="Chosen city"
+                  footer={cityOffClock
+                    ? "This city's clock doesn't match your phone's, so prayer times aren't using it. Choose a city in your own time zone, or use your current location."
+                    : undefined}
+                >
+                  <Row
+                    label={chosen.city}
+                    detail={chosen.region}
+                    end={cityOffClock ? 'none' : 'check'}
+                    selected={!cityOffClock}
+                    onPress={onClose}
+                  />
                 </Group>
               )}
             </>
@@ -207,6 +233,10 @@ export function LocationSheet({
             <Text style={s.empty} accessibilityLiveRegion="polite">
               No city found. Check the spelling and your connection, or try a larger city nearby.
             </Text>
+          )}
+
+          {!!problem && (
+            <Text style={s.problem} accessibilityLiveRegion="assertive" accessibilityRole="alert">{problem}</Text>
           )}
 
           <Text style={s.note}>Prayer times use the right calculation method for wherever you are.</Text>
@@ -262,5 +292,6 @@ const s = StyleSheet.create({
   input: { flex: 1, color: SETTINGS.text, fontSize: 17, paddingVertical: 11 },
   firstGroup: { marginTop: -8 },
   empty: { color: SETTINGS.heading, fontSize: 15, lineHeight: 21, marginTop: 24, marginHorizontal: 16 },
+  problem: { color: SETTINGS.warning, fontSize: 15, lineHeight: 21, marginTop: 14, marginHorizontal: 16 },
   note: { color: '#8d96ab', fontSize: 13, lineHeight: 18, marginTop: 16, marginHorizontal: 16 },
 });

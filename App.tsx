@@ -33,7 +33,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Location from 'expo-location';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { usePrayerTimes, nextPrayerFrom, type PrayerTimesConfig, type Madhab, type PrayerMethodKey, PRAYER_METHODS } from './hooks/usePrayerTimes';
-import { nextPrayerInstant, prayerDayAt } from './lib/prayerCalc';
+import { cityClockGap, cityClockMessage, nextPrayerInstant, prayerDayAt } from './lib/prayerCalc';
 import {
   detectMissedPrayers,
   restSpansFromStorage,
@@ -2911,6 +2911,20 @@ function AppInner() {
   const [calcMethodKey, setCalcMethodKey] = useState<PrayerMethodKey | null>(null);
   const [manualCity, setManualCity] = useState('');
   const [manualCoords, setManualCoords] = useState<{ lat: number; lng: number; countryCode?: string; timezone?: string } | undefined>(undefined);
+  // A chosen city on a different clock to the phone is set aside: prayers
+  // would unlock by that city's clock, not the one where the person is.
+  // Checked again on every return, as the phone's clock changes after a flight.
+  const [clockCheck, setClockCheck] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setClockCheck((n) => n + 1); });
+    return () => sub.remove();
+  }, []);
+  const cityOffClock = useMemo(
+    () => !!manualCoords && cityClockGap(manualCoords, new Date()) !== 0,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [manualCoords, clockCheck],
+  );
+  const usableCoords = cityOffClock ? undefined : manualCoords;
   // Nothing may ask where the user is until a saved city has had its chance:
   // starting on GPS and switching a moment later looked like a change of city
   // on every launch.
@@ -2970,7 +2984,8 @@ function AppInner() {
     }
   }, []);
 
-  const handleManualCitySelect = useCallback(async (result: { lat: number; lng: number; countryCode?: string; displayName: string }) => {
+  /** Saves the city, or returns why it can't be used. */
+  const handleManualCitySelect = useCallback(async (result: { lat: number; lng: number; countryCode?: string; displayName: string }): Promise<string | null> => {
     // Fetch the IANA timezone for the selected coordinates so prayer times
     // are displayed in the city's local time, not the device's timezone.
     let timezone: string | undefined;
@@ -2985,6 +3000,9 @@ function AppInner() {
       }
     } catch { /* ignore - falls back to device timezone */ }
 
+    const gap = cityClockGap({ lng: result.lng, timezone }, new Date());
+    if (gap !== 0) return cityClockMessage(result.displayName.split(',')[0].trim(), gap);
+
     const coords = { lat: result.lat, lng: result.lng, countryCode: result.countryCode, timezone };
     setManualCoords(coords);
     setManualCity(result.displayName);
@@ -2992,6 +3010,7 @@ function AppInner() {
       AsyncStorage.setItem(MANUAL_CITY_KEY, result.displayName),
       AsyncStorage.setItem(MANUAL_COORDS_KEY, JSON.stringify(coords)),
     ]);
+    return null;
   }, []);
 
   const handleClearManualCity = useCallback(async () => {
@@ -3006,9 +3025,9 @@ function AppInner() {
   const prayerConfig = useMemo<PrayerTimesConfig>(() => ({
     madhab,
     methodKey: calcMethodKey,
-    manualCoords,
+    manualCoords: usableCoords,
     locationReady: showOnboarding === false && prayerSettingsLoaded,
-  }), [madhab, calcMethodKey, manualCoords, showOnboarding, prayerSettingsLoaded]);
+  }), [madhab, calcMethodKey, usableCoords, showOnboarding, prayerSettingsLoaded]);
 
   const handleSetMadhab = useCallback(async (m: Madhab) => {
     setMadhab(m);
@@ -4993,7 +5012,7 @@ function AppInner() {
             because a SafeAreaView inside a Modal resolved it as zero. */}
         <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: '#0f1526' }}>
           <QiblaScreen
-            manualCoords={manualCoords ? { lat: manualCoords.lat, lng: manualCoords.lng } : null}
+            manualCoords={usableCoords ? { lat: usableCoords.lat, lng: usableCoords.lng } : null}
             active={showQibla}
             onClose={() => setShowQibla(false)}
           />
@@ -5644,6 +5663,7 @@ function AppInner() {
               onChangeMadhab={handleSetMadhab}
               manualCity={manualCity}
               locationOff={!!prayerState.locationError}
+              cityOffClock={cityOffClock}
               onManualCitySearch={handleManualCitySearch}
               onManualCitySelect={handleManualCitySelect}
               onClearManualCity={handleClearManualCity}
@@ -5771,7 +5791,7 @@ function AppInner() {
             the worst possible silent failure, so the fallback now announces
             itself and the fix is one tap away. Suppressed once a manual city
             exists, because then the times are genuinely correct. */}
-        {activeTab === 'garden' && !screenshotChromeHidden && prayerState.locationError && !manualCity && (
+        {activeTab === 'garden' && !screenshotChromeHidden && prayerState.locationError && !usableCoords && (
           <TouchableOpacity
             onPress={() => { Haptics.selectionAsync(); setActiveTab('settings'); }}
             activeOpacity={0.85}

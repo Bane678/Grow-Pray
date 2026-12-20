@@ -636,3 +636,52 @@ export function deadlineWarnings(
     }
     return out;
 }
+
+// ─── A chosen city against the phone's own clock ──────────────────────────────
+//
+// Prayers unlock by the chosen city's clock. Someone in London who picked Cairo
+// could tick Maghrib about an hour early, or pick New York to keep a missed
+// prayer open for hours. iPhones set their own clock when they travel, so a
+// real traveller's phone always matches the city they are in: a city on a
+// different clock means the person is not there.
+
+/** Minutes a zone's clock is ahead of UTC at `date`. With no zone, the phone's. */
+export function utcOffsetMinutes(date: Date, timezone?: string): number {
+    if (!timezone) return -date.getTimezoneOffset();
+    const p = zonedParts(date, timezone);
+    const wall = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+    const minute = Math.floor(date.getTime() / 60000) * 60000;
+    return Math.round((wall - minute) / 60000);
+}
+
+/**
+ * How many minutes a city's clock is ahead of the phone's (behind is
+ * negative). 0 means the city can be used.
+ *
+ * Without the city's zone (its look-up failed, or it was saved by an older
+ * version) the clock is estimated from longitude, an hour per 15 degrees.
+ * Countries stretch their zones well past those bands (Spain is an hour ahead
+ * of its longitude), so then only a gap of two hours or more counts.
+ */
+export function cityClockGap(
+    city: { lng: number; timezone?: string },
+    now: Date,
+    phoneOffset: number = -now.getTimezoneOffset(),
+): number {
+    if (city.timezone) return utcOffsetMinutes(now, city.timezone) - phoneOffset;
+    const estimate = Math.round(city.lng / 15) * 60;
+    return Math.abs(estimate - phoneOffset) >= 120 ? estimate - phoneOffset : 0;
+}
+
+/** What to tell someone whose chosen city is on a different clock to their phone. */
+export function cityClockMessage(city: string, gapMinutes: number): string {
+    const total = Math.abs(gapMinutes);
+    const hours = Math.floor(total / 60);
+    const minutes = total % 60;
+    const amount = [
+        hours ? `${hours} hour${hours === 1 ? '' : 's'}` : '',
+        minutes ? `${minutes} minutes` : '',
+    ].filter(Boolean).join(' ');
+    return `${city}'s clock is ${amount} ${gapMinutes > 0 ? 'ahead of' : 'behind'} your phone's. `
+        + 'Prayer times follow the clock where you are, so choose a city in your own time zone, or use your current location.';
+}

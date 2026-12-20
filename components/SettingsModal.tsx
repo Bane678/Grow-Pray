@@ -31,8 +31,11 @@ interface SettingsModalProps {
   manualCity: string;
   /** The app has no location to use and is showing London's times instead. */
   locationOff: boolean;
+  /** The chosen city's clock differs from the phone's, so it is not being used. */
+  cityOffClock: boolean;
   onManualCitySearch: (city: string) => Promise<CityResult[]>;
-  onManualCitySelect: (result: CityResult) => Promise<void>;
+  /** Saves the city, or returns why it can't be used. */
+  onManualCitySelect: (result: CityResult) => Promise<string | null>;
   onClearManualCity: () => void;
   notificationsEnabled: boolean;
   onToggleNotifications: (enabled: boolean) => void;
@@ -100,6 +103,7 @@ export const SettingsModal = memo(function SettingsModal({
   onChangeMadhab,
   manualCity,
   locationOff,
+  cityOffClock,
   onManualCitySearch,
   onManualCitySelect,
   onClearManualCity,
@@ -213,7 +217,7 @@ export const SettingsModal = memo(function SettingsModal({
   const treeScale = Math.min(1, (width - 182) / 211);
 
   const location = manualCity
-    ? { value: splitPlace(manualCity).city, color: undefined }
+    ? { value: splitPlace(manualCity).city, color: cityOffClock ? SETTINGS.warning : undefined }
     : locationOff
       ? { value: 'Set your city', color: SETTINGS.warning }
       : { value: 'Current', color: undefined };
@@ -406,6 +410,7 @@ export const SettingsModal = memo(function SettingsModal({
         onClose={() => setLocationOpen(false)}
         manualCity={manualCity}
         locationOff={locationOff}
+        cityOffClock={cityOffClock}
         onSearch={onManualCitySearch}
         onSelect={onManualCitySelect}
         onUseCurrent={onClearManualCity}
