@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
     computePrayerDay,
@@ -7,6 +8,7 @@ import {
     nextPrayerFrom,
     localDayKey,
     getMethodKeyForCountry,
+    PRAYER_METHODS,
     PRAYER_SCHEDULE_DAYS,
     FALLBACK_TIMINGS,
     FALLBACK_DEADLINES,
@@ -49,6 +51,34 @@ export type {
  * having travelled. Six hours keeps it to a handful of fixes a day.
  */
 const LOCATION_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * The calculation method last worked out from the country, with the phone's
+ * timezone at the time. Looking the country up needs a connection; without one
+ * the app used to fall back to Muslim World League, so Fajr and Isha moved for
+ * anyone opening it offline in, say, the UK or US. The timezone stands in for
+ * "still in the same part of the world", so no coordinates need to be stored.
+ */
+const LAST_METHOD_KEY = '@GrowPray:lastAutoMethod';
+
+const deviceTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+async function rememberMethod(methodKey: PrayerMethodKey): Promise<void> {
+    try {
+        await AsyncStorage.setItem(LAST_METHOD_KEY, JSON.stringify({ methodKey, timezone: deviceTimezone() }));
+    } catch { /* best-effort */ }
+}
+
+async function recallMethod(): Promise<PrayerMethodKey | null> {
+    try {
+        const saved = JSON.parse((await AsyncStorage.getItem(LAST_METHOD_KEY)) ?? 'null');
+        return saved && saved.timezone === deviceTimezone() && saved.methodKey in PRAYER_METHODS
+            ? (saved.methodKey as PrayerMethodKey)
+            : null;
+    } catch {
+        return null;
+    }
+}
 
 /** How often to check whether the local calendar day has rolled over. */
 const DAY_WATCH_INTERVAL_MS = 30 * 1000;
@@ -164,20 +194,29 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
 
             const location = await Location.getCurrentPositionAsync({
                 accuracy: Location.Accuracy.Balanced,
+            }).catch(async (error) => {
+                // No fix right now (indoors, underground). The phone's own last
+                // known position is far better than the London fallback below.
+                const last = await Location.getLastKnownPositionAsync();
+                if (!last) throw error;
+                return last;
             });
             if (!token.alive) return;
 
             const { latitude, longitude } = location.coords;
 
-            let autoKey: PrayerMethodKey = 'MWL';
+            let autoKey: PrayerMethodKey | null = null;
             try {
                 const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
                 if (geocode.length > 0 && geocode[0].isoCountryCode) {
                     autoKey = getMethodKeyForCountry(geocode[0].isoCountryCode);
+                    rememberMethod(autoKey);
                 }
             } catch {
-                // Reverse geocode is best-effort; MWL is a safe default.
+                // Reverse geocode is best-effort.
             }
+            // Last method used here, then MWL as a safe default.
+            if (!autoKey) autoKey = (await recallMethod()) ?? 'MWL';
             if (!token.alive) return;
             setDetectedMethodKey(autoKey);
 

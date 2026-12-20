@@ -55,6 +55,129 @@ export function daysSinceRecord(saved: SavedPrayerRecord | null | undefined, now
   return dayNumberFromDate(now) - savedDay;
 }
 
+// ─── The day's record, and turning it over at Fajr ──────────────────────────────
+//
+// `date` is a PRAYER day (Fajr to Fajr, see prayerDayAt in prayerCalc.ts), not
+// the calendar date the phone happened to show. Records written by 1.0 used the
+// calendar date; `prayerDay: true` marks the ones that do not.
+
+export interface DayRecord extends SavedPrayerRecord {
+  madeUp: string[];
+  prayerDay: true;
+  /** The record this one replaced, kept so that a change of city can go back. */
+  prev?: { date: string; prayers: string[]; madeUp: string[] };
+}
+
+const names = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((p): p is string => typeof p === 'string') : [];
+
+export function freshRecord(date: string): DayRecord {
+  return { date, prayers: [], madeUp: [], prayerDay: true };
+}
+
+/** Local noon on a day number. Noon so that clock changes cannot move the date. */
+export function dateFromDayNumber(day: number): Date {
+  const utc = new Date(day * 86_400_000);
+  return new Date(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), 12);
+}
+
+/** 'YYYY-MM-DD' for a `toDateString()` string, or null if it is not one. */
+export function dayKeyFromDateString(value: unknown): string | null {
+  const day = dayNumberFromDateString(value);
+  return day === null ? null : new Date(day * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The stored record, whatever wrote it. Null if there is none or it is unreadable.
+ *
+ * 1.0 stamped a prayer logged between midnight and Fajr with the new calendar
+ * date, so that one record can be a day ahead of the prayers inside it. It is
+ * recognisable because 1.0 also noted each Fajr reset: a record dated on a day
+ * whose Fajr was never reached belongs to the day before. `shifted` says that
+ * happened; such a record is a guess, so it must never cost anyone a streak.
+ */
+export function readRecord(
+  raw: string | null,
+  lastFajrReset: string | null,
+): { record: DayRecord; shifted: boolean } | null {
+  let value: Record<string, unknown>;
+  try {
+    value = raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+  const day = dayNumberFromDateString(value?.date);
+  if (day === null) return null;
+  const record: DayRecord = {
+    date: value.date as string,
+    prayers: names(value.prayers),
+    madeUp: names(value.madeUp),
+    prayerDay: true,
+  };
+  if (value.prayerDay === true) {
+    const prev = value.prev as Record<string, unknown> | undefined;
+    if (dayNumberFromDateString(prev?.date) !== null) {
+      record.prev = { date: prev!.date as string, prayers: names(prev!.prayers), madeUp: names(prev!.madeUp) };
+    }
+    return { record, shifted: false };
+  }
+  if (lastFajrReset === record.date) return { record, shifted: false };
+  return { record: { ...record, date: dateFromDayNumber(day - 1).toDateString() }, shifted: true };
+}
+
+/**
+ * The record for `today` (a prayer day), given the one held so far.
+ *
+ *   - same day: the very same object back
+ *   - a new day has begun: an empty record, and `closed` is the day that ended,
+ *     for the missed-prayer check
+ *   - the day went BACKWARDS by one, which is what choosing a city further west
+ *     does: the earlier day's record if it is still held, otherwise what was
+ *     logged stays on screen until that city catches up. Never a wipe.
+ */
+export function rollRecord(
+  held: DayRecord | null,
+  today: string,
+): { record: DayRecord; closed: DayRecord | null } {
+  const todayNumber = dayNumberFromDateString(today);
+  const heldNumber = dayNumberFromDateString(held?.date);
+  if (!held || heldNumber === null || todayNumber === null) return { record: freshRecord(today), closed: null };
+  if (heldNumber === todayNumber) return { record: held, closed: null };
+
+  const { date, prayers, madeUp } = held;
+  const next: DayRecord = {
+    ...(held.prev?.date === today ? { ...held.prev, prayerDay: true as const } : freshRecord(today)),
+    prev: { date, prayers, madeUp },
+  };
+  if (heldNumber < todayNumber) return { record: next, closed: held };
+  if (held.prev?.date === today) return { record: next, closed: null };
+  // More than a day ahead is a phone clock that was wrong and has been put right.
+  if (heldNumber - todayNumber > 1) return { record: freshRecord(today), closed: null };
+  return { record: held, closed: null };
+}
+
+/**
+ * The run of perfect days (all five on time) after `day` is completed.
+ * Null when that day has already been counted.
+ *
+ * The run carries on if the last counted day was yesterday, or if every day
+ * since was inside a rest. A day a streak freeze covered is written down as the
+ * last counted day without adding to the run, so it carries on through that too.
+ */
+export function nextPerfectRun(
+  run: number,
+  lastCounted: string | null,
+  day: string,
+  rests: readonly RestSpan[],
+): number | null {
+  const today = dayNumberFromDateString(day);
+  const last = dayNumberFromDateString(lastCounted);
+  if (today === null) return null;
+  if (last === null) return 1;
+  if (last >= today) return null;
+  return allDaysExcused(last + 1, today - 1, rests) ? run + 1 : 1;
+}
+
 // ─── Rest periods ───────────────────────────────────────────────────────────────
 //
 // A rest period (travel, illness, menstruation) promises that streaks, the

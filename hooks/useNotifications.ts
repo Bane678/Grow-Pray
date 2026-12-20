@@ -4,8 +4,8 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Asset } from 'expo-asset';
 
-import { localDayKey, type PrayerDeadlines, type ComputedDay } from './usePrayerTimes';
-import { deadlineWarnings } from '../lib/prayerCalc';
+import { type PrayerDeadlines, type ComputedDay } from './usePrayerTimes';
+import { deadlineWarnings, startAlerts } from '../lib/prayerCalc';
 
 const NOTIFICATIONS_KEY = '@GrowPray:notificationsEnabled';
 const REFLECTION_REMINDER_KEY = '@GrowPray:reflectionReminder';
@@ -138,21 +138,32 @@ export function useNotifications(
   notifReady: boolean = true,
   /** Rolling window of upcoming days, so alerts stay right without the app being opened. */
   upcoming: ComputedDay[] | null = null,
+  /** The day `completedPrayers` describes ('YYYY-MM-DD'); yesterday's until Fajr. */
+  completedDay: string | null = null,
   /**
-   * True during a rest period. Everything already queued is cancelled and
-   * nothing new is booked until it ends. The daily reflection reminder is left
-   * alone: it has its own switch and is not a call to pray.
+   * When the running rest period ends (epoch ms), or null when there is none.
+   * Nothing is sent before then. What comes after it is booked straight away,
+   * so reminders return by themselves even if the app is not opened that day.
+   * The daily reflection reminder is left alone: it has its own switch and is
+   * not a call to pray.
    */
-  paused: boolean = false,
+  pausedUntil: number | null = null,
 ) {
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [permissionStatus, setPermissionStatus] = useState<string | null>(null);
   const [reflectionReminderEnabled, setReflectionReminderEnabled] = useState(false);
   const notificationListener = useRef<Notifications.EventSubscription | null>(null);
-  // Read inside the async schedulers, which can still be mid-flight when a
-  // rest begins.
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
+  // Scheduling runs one pass at a time, and only the newest matters. Passes used
+  // to overlap: one that had started before a rest began could go on booking
+  // alerts after the rest had cleared the queue.
+  const queueRef = useRef<Promise<void>>(Promise.resolve());
+  const passRef = useRef(0);
+  const enqueue = (job: () => Promise<void>): Promise<void> => {
+    queueRef.current = queueRef.current.then(job).catch((error) => {
+      console.error('Notification scheduling failed:', error);
+    });
+    return queueRef.current;
+  };
   const responseListener = useRef<Notifications.EventSubscription | null>(null);
 
   // Request permissions once notifReady is true (i.e. after onboarding)
@@ -182,31 +193,22 @@ export function useNotifications(
     };
   }, [notifReady]);
 
-  // Schedule prayer notifications whenever timings change or prayers are completed
+  // Schedule prayer notifications whenever timings change, prayers are completed,
+  // or a rest period starts, changes or ends
   useEffect(() => {
-    if (notificationsEnabled && timings && !paused) {
-      schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
-    }
-  }, [timings, deadlines, completedPrayers, notificationsEnabled, upcoming, paused]);
+    if (notificationsEnabled && timings) requestPrayerSchedule();
+  }, [timings, deadlines, completedPrayers, completedDay, notificationsEnabled, upcoming, pausedUntil]);
 
-  // Rest period: clear the queue. Run again shortly after, to catch anything a
-  // scheduling pass that was already running booked in the meantime.
+  // Schedule / reschedule decay notifications whenever last XP timestamp changes.
+  // None during a rest: the garden does not fade then.
   useEffect(() => {
-    if (!paused) return;
-    cancelAllExceptReflection();
-    const mopUp = setTimeout(cancelAllExceptReflection, 2000);
-    return () => clearTimeout(mopUp);
-  }, [paused]);
-
-  // Schedule / reschedule decay notifications whenever last XP timestamp changes
-  useEffect(() => {
-    if (!notificationsEnabled || paused) return;
-    if (lastXPGainTimestamp && hasGarden) {
-      scheduleDecayNotifications(lastXPGainTimestamp);
+    if (!notificationsEnabled) return;
+    if (lastXPGainTimestamp && hasGarden && pausedUntil === null) {
+      enqueue(() => scheduleDecayNotifications(lastXPGainTimestamp));
     } else {
-      cancelDecayNotifications();
+      enqueue(cancelDecayNotifications);
     }
-  }, [lastXPGainTimestamp, hasGarden, notificationsEnabled, paused]);
+  }, [lastXPGainTimestamp, hasGarden, notificationsEnabled, pausedUntil]);
 
   const loadNotificationPreference = async () => {
     try {
@@ -334,19 +336,6 @@ export function useNotifications(
     }
   };
 
-  const cancelAllExceptReflection = async () => {
-    try {
-      const scheduled = await Notifications.getAllScheduledNotificationsAsync();
-      await Promise.all(
-        scheduled
-          .filter(n => n.content.data?.type !== 'reflection')
-          .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier).catch(() => {}))
-      );
-    } catch (error) {
-      console.error('Error clearing notifications for rest period:', error);
-    }
-  };
-
   const cancelDecayNotifications = async () => {
     try {
       await Notifications.cancelScheduledNotificationAsync(DECAY_WARN_ID).catch(() => {});
@@ -358,7 +347,6 @@ export function useNotifications(
     try {
       // Cancel existing decay notifications first
       await cancelDecayNotifications();
-      if (pausedRef.current) return;
 
       const now = Date.now();
       const warnTime = xpTimestamp + 24 * 60 * 60 * 1000;  // 24h after last prayer
@@ -415,6 +403,8 @@ export function useNotifications(
     window: ComputedDay[] | null,
     timings: PrayerTimings,
     completed: Set<string>,
+    resumeAt: Date | null,
+    isStale: () => boolean,
   ) => {
     const now = Date.now();
 
@@ -440,6 +430,7 @@ export function useNotifications(
     };
 
     if (!window || window.length === 0) {
+      if (resumeAt) return;
       // No window available (calculation failed). Fall back to today only, from
       // the wall-clock strings, so the user still gets today's alerts.
       for (const prayer of PRAYER_ORDER) {
@@ -459,31 +450,21 @@ export function useNotifications(
       return;
     }
 
-    let count = 0;
-    for (let d = 0; d < window.length; d++) {
-      const day = window[d];
-      for (const prayer of PRAYER_ORDER) {
-        const at = day.instants[prayer];
-        if (!at || isNaN(at.getTime())) continue;
-        // Already passed - nothing to schedule.
-        if (at.getTime() <= now) continue;
-        // Don't nag about a prayer already marked done today.
-        if (d === 0 && completed.has(prayer)) continue;
-
-        await Notifications.scheduleNotificationAsync({
-          identifier: `prayer-start-${prayer}-${day.dayKey}`,
-          content: {
-            ...buildContent(prayer),
-            // dayKey lets cancelPrayerNotification target just today's alert
-            // instead of wiping the whole future window.
-            data: { prayer, type: 'start', dayKey: day.dayKey },
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
-        });
-        count++;
-      }
+    const alerts = startAlerts(window, completed, completedDay, new Date(now), resumeAt);
+    for (const { prayer, dayKey, at } of alerts) {
+      if (isStale()) return;
+      await Notifications.scheduleNotificationAsync({
+        identifier: `prayer-start-${prayer}-${dayKey}`,
+        content: {
+          ...buildContent(prayer),
+          // dayKey lets cancelPrayerNotification target just today's alert
+          // instead of wiping the whole future window.
+          data: { prayer, type: 'start', dayKey },
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+      });
     }
-    console.log(`Scheduled ${count} prayer alerts across ${window.length} days`);
+    console.log(`Scheduled ${alerts.length} prayer alerts across ${window.length} days`);
 
     // ── Last call before the window runs dry ────────────────────────────────
     //
@@ -501,7 +482,7 @@ export function useNotifications(
     const anchor = lastDay?.instants?.Dhuhr ?? lastDay?.instants?.Fajr;
     if (anchor && !isNaN(anchor.getTime())) {
       const at = new Date(anchor.getTime() + 30 * 60 * 1000);
-      if (at.getTime() > now) {
+      if (at.getTime() > Math.max(now, resumeAt?.getTime() ?? 0)) {
         try {
           await Notifications.scheduleNotificationAsync({
             identifier: 'prayer-window-expiry',
@@ -531,8 +512,10 @@ export function useNotifications(
    * ladder back out to its full length. A user who opens the app daily never
    * reaches even the first rung.
    */
-  const scheduleWinBack = async () => {
-    const now = Date.now();
+  const scheduleWinBack = async (resumeAt: Date | null) => {
+    // Counted from the end of a rest, if one is running: being away during it is
+    // not drifting off.
+    const from = Math.max(Date.now(), resumeAt?.getTime() ?? 0);
     for (const rung of WIN_BACK_LADDER) {
       try {
         await Notifications.scheduleNotificationAsync({
@@ -548,7 +531,7 @@ export function useNotifications(
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: new Date(now + rung.days * 24 * 60 * 60 * 1000),
+            date: new Date(from + rung.days * 24 * 60 * 60 * 1000),
           },
         });
       } catch (error) {
@@ -557,11 +540,44 @@ export function useNotifications(
     }
   };
 
+  /**
+   * Say that reminders are back, at the moment a rest ends.
+   *
+   * Prayer alerts reach only PRAYER_SCHEDULE_DAYS ahead, so after a longer rest
+   * this is the one thing that brings the app back. Worded so that nobody who
+   * glances at the lock screen learns why they had stopped.
+   */
+  const scheduleResumeNotice = async (resumeAt: Date) => {
+    await Notifications.scheduleNotificationAsync({
+      identifier: 'reminders-resume',
+      content: {
+        title: 'Your reminders are back',
+        body: 'Open Grow Pray to carry on where you left off.',
+        data: { type: 'resume' },
+        sound: 'default',
+        ...(Platform.OS === 'android' && { channelId: 'garden-decay' }),
+      },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: resumeAt },
+    });
+  };
+
+  // Queue a full rebuild from the current values. A pass that has been overtaken
+  // by a newer one is skipped, or stops where it is.
+  const requestPrayerSchedule = (): Promise<void> => {
+    if (!timings) return Promise.resolve();
+    const pass = ++passRef.current;
+    const isStale = () => pass !== passRef.current;
+    return enqueue(async () => {
+      if (!isStale()) await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming, isStale);
+    });
+  };
+
   const schedulePrayerNotifications = async (
     timings: PrayerTimings,
     completed: Set<string>,
     dl: PrayerDeadlines | null,
-    window: ComputedDay[] | null = null,
+    window: ComputedDay[] | null,
+    isStale: () => boolean,
   ) => {
     try {
       // Cancel only prayer-type notifications. The decay alerts and the daily
@@ -576,9 +592,8 @@ export function useNotifications(
           .map(n => Notifications.cancelScheduledNotificationAsync(n.identifier))
       );
 
-      if (pausedRef.current) return;
-
       const now = new Date();
+      const resumeAt = pausedUntil !== null && pausedUntil > now.getTime() ? new Date(pausedUntil) : null;
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
       // ── Prayer start alerts ────────────────────────────────────────────────
@@ -592,11 +607,17 @@ export function useNotifications(
       //
       // The window is refreshed on every launch, so in practice it is topped back
       // up to its full length long before it runs out.
-      await schedulePrayerStarts(window, timings, completed);
+      await schedulePrayerStarts(window, timings, completed, resumeAt, isStale);
+      if (isStale()) return;
 
       // Covers the stretch beyond the prayer window, where the app would
       // otherwise say nothing at all.
-      await scheduleWinBack();
+      await scheduleWinBack(resumeAt);
+
+      if (resumeAt) {
+        await scheduleResumeNotice(resumeAt);
+        return; // no closing-soon warnings today: today is a rest day
+      }
 
       // ── Deadline warnings (today only) ──────────────────────────────────────
       const scheduleDeadlineWarning = async (prayer: string, date: Date) => {
@@ -623,7 +644,8 @@ export function useNotifications(
         // window closed; and it compared the device's clock with times formatted
         // for the prayer location, so a manual city abroad was warned at the
         // wrong hour.
-        for (const { prayer, at } of deadlineWarnings(window, completed, now, DEADLINE_WARNING_MINUTES)) {
+        for (const { prayer, at } of deadlineWarnings(window, completed, now, DEADLINE_WARNING_MINUTES, completedDay)) {
+          if (isStale()) return;
           await scheduleDeadlineWarning(prayer, at);
         }
       } else {
@@ -699,14 +721,16 @@ export function useNotifications(
     await AsyncStorage.setItem(NOTIFICATIONS_KEY, JSON.stringify(enabled));
 
     if (!enabled) {
-      // Cancel all scheduled notifications when disabled
-      await Notifications.cancelAllScheduledNotificationsAsync();
+      // Cancel all scheduled notifications when disabled, after stopping any
+      // pass still booking them
+      passRef.current++;
+      await enqueue(() => Notifications.cancelAllScheduledNotificationsAsync());
     } else {
       // cancelAll above (on a previous switch-off) took the reflection reminder
       // with it; put it back if the user still has it switched on.
       if (reflectionReminderEnabled) await scheduleReflectionReminder();
       // Re-schedule when enabled
-      if (timings && !paused) await schedulePrayerNotifications(timings, completedPrayers, deadlines, upcoming);
+      await requestPrayerSchedule();
     }
   };
 
@@ -716,14 +740,13 @@ export function useNotifications(
       // Only today's alert. Prayer alerts are now scheduled across a rolling
       // window of future days, so matching on the prayer name alone would wipe
       // the next ten days of that prayer the moment the user ticked it off once.
-      const todayKey = localDayKey(new Date());
       const scheduled = await Notifications.getAllScheduledNotificationsAsync();
       for (const notification of scheduled) {
         const data = notification.content.data;
         if (data?.prayer !== prayer) continue;
         // Deadline warnings and the today-only fallback carry no dayKey; both are
         // for today by construction, so cancelling them here is correct.
-        if (data?.dayKey && data.dayKey !== todayKey) continue;
+        if (data?.dayKey && data.dayKey !== completedDay) continue;
         await Notifications.cancelScheduledNotificationAsync(notification.identifier);
         console.log(`Cancelled today's notification for ${prayer}`);
       }

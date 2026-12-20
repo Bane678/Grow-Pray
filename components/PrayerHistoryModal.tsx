@@ -33,6 +33,8 @@ interface PrayerHistoryModalProps {
   streaks: PrayerStreaks;
   prayerHistory: DailyPrayerLog;
   completedToday: Set<string>;
+  /** The day `completedToday` describes ('YYYY-MM-DD'). Defaults to today. */
+  completedDay?: string | null;
   asPage?: boolean;
   isPremium?: boolean;
   onOpenPaywall?: (reason: 'insights') => void;
@@ -134,6 +136,7 @@ export const PrayerHistoryModal = memo(function PrayerHistoryModal({
   streaks,
   prayerHistory,
   completedToday,
+  completedDay = null,
   asPage = false,
   isPremium = false,
   onOpenPaywall,
@@ -172,12 +175,13 @@ export const PrayerHistoryModal = memo(function PrayerHistoryModal({
 
   // Build a lookup for today's data merged with history
   const getCompletedForDate = useCallback((date: Date): string[] => {
-    if (isSameDay(date, today)) {
+    const key = getDateKey(date);
+    // Between midnight and Fajr the live set is still yesterday's.
+    if (key === (completedDay ?? getDateKey(today))) {
       return Array.from(completedToday);
     }
-    const key = getDateKey(date);
     return prayerHistory[key] || [];
-  }, [prayerHistory, completedToday, today]);
+  }, [prayerHistory, completedToday, completedDay, today]);
 
   // Count stats
   const monthStats = useMemo(() => {

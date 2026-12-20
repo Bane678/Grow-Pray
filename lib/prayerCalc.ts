@@ -221,6 +221,22 @@ export function localDayKey(date: Date, timezone?: string): string {
     return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
 }
 
+/**
+ * Which prayer day it is, as a `toDateString()` string ("Sat Dec 19 2026").
+ *
+ * A day of prayers runs from Fajr to Fajr, not midnight to midnight: at half
+ * past twelve, last night's Isha can still be prayed and belongs to yesterday.
+ * Everything that records, resets or judges a day's prayers uses this. Read in
+ * the prayer location's own timezone, so a chosen city abroad turns over at ITS
+ * Fajr rather than at the phone's midnight.
+ */
+export function prayerDayAt(now: Date, fajr: string, timezone?: string): string {
+    const p = zonedParts(now, timezone);
+    const beforeFajr = p.hour * 60 + p.minute < timeToMinutes(fajr);
+    // Noon, so a clock change can never push the date onto a neighbouring day.
+    return new Date(p.year, p.month - 1, p.day - (beforeFajr ? 1 : 0), 12).toDateString();
+}
+
 /** Minutes since midnight at the prayer location. */
 export function tzMinutes(date: Date, timezone?: string): number {
     const p = zonedParts(date, timezone);
@@ -554,6 +570,38 @@ export function openPrayerWindow(
 }
 
 /**
+ * Every "time for X" alert to book from the rolling window.
+ *
+ * A prayer already logged is skipped, but only on the day it was logged for.
+ * Between midnight and Fajr the log still describes yesterday while the window
+ * already starts at today; matching on the name alone silenced all of today's
+ * alerts for anyone who logged Isha after midnight.
+ *
+ * `notBefore` holds everything back until Period Mode ends. The alerts after
+ * that moment are booked anyway, because the app may well not be opened on the
+ * day it ends.
+ */
+export function startAlerts(
+    window: ComputedDay[] | null | undefined,
+    completed: ReadonlySet<string>,
+    completedDay: string | null,
+    now: Date,
+    notBefore: Date | null = null,
+): { prayer: PrayerName; dayKey: string; at: Date }[] {
+    const from = Math.max(now.getTime(), notBefore?.getTime() ?? 0);
+    const out: { prayer: PrayerName; dayKey: string; at: Date }[] = [];
+    for (const day of window ?? []) {
+        for (const prayer of PRAYER_ORDER) {
+            const at = day.instants[prayer];
+            if (!valid(at) || at.getTime() <= from) continue;
+            if (day.dayKey === completedDay && completed.has(prayer)) continue;
+            out.push({ prayer, dayKey: day.dayKey, at });
+        }
+    }
+    return out;
+}
+
+/**
  * When to warn that a prayer's window is about to close, for today's prayers
  * that are not yet logged.
  *
@@ -565,9 +613,12 @@ export function deadlineWarnings(
     completed: ReadonlySet<string>,
     now: Date,
     minutesBefore: number,
+    /** The day `completed` describes ('YYYY-MM-DD'). Omit when it is today's. */
+    completedDay?: string | null,
 ): { prayer: PrayerName; at: Date }[] {
     const today = window?.[0];
     if (!today) return [];
+    const logged = completedDay === undefined || completedDay === today.dayKey;
     const i = today.instants;
     const closes: [PrayerName, Date][] = [
         ['Fajr', i.Sunrise],
@@ -577,7 +628,7 @@ export function deadlineWarnings(
     ];
     const out: { prayer: PrayerName; at: Date }[] = [];
     for (const [prayer, end] of closes) {
-        if (completed.has(prayer)) continue;
+        if (logged && completed.has(prayer)) continue;
         if (!valid(end)) continue;
         const at = new Date(end.getTime() - minutesBefore * 60_000);
         if (at.getTime() <= now.getTime()) continue;

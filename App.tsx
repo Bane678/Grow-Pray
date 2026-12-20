@@ -32,7 +32,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as Location from 'expo-location';
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { usePrayerTimes, nextPrayerFrom, type PrayerTimesConfig, type Madhab, type PrayerMethodKey, PRAYER_METHODS } from './hooks/usePrayerTimes';
-import { nextPrayerInstant } from './lib/prayerCalc';
+import { nextPrayerInstant, prayerDayAt } from './lib/prayerCalc';
 import {
   detectMissedPrayers,
   restSpansFromStorage,
@@ -40,6 +40,13 @@ import {
   restOverlapMs,
   REST_PERIOD_STORAGE_KEY,
   REST_HISTORY_STORAGE_KEY,
+  dateFromDayNumber,
+  dayKeyFromDateString,
+  dayNumberFromDateString,
+  daysSinceRecord,
+  readRecord,
+  rollRecord,
+  type DayRecord,
   type RestSpan,
 } from './lib/prayerRecord';
 import { monthKey, monthlyFreezesDue } from './lib/premiumFreezes';
@@ -1741,11 +1748,16 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
   const [missedPrayers, setMissedPrayers] = useState<string[]>([]);
   const [stateLoaded, setStateLoaded] = useState(false);
 
-  // Tracks the calendar-date string for which the Fajr reset has already been done.
-  // Populated from AsyncStorage on load so app restarts after Fajr don't re-wipe prayers.
-  const fajrResetDoneRef = useRef<string | null>(null);
-  // Tracks the last location key so we can detect city changes and clear stale prayer ticks.
-  const prevCoordKeyRef = useRef<string | null>(null);
+  // The prayer day (Fajr to Fajr) that completedPrayers describes. Null until
+  // the first prayer times arrive, because Fajr is needed to know which day it is.
+  const [recordDay, setRecordDay] = useState<string | null>(null);
+  // The same record, readable straight away by anything that writes to it.
+  const recordRef = useRef<DayRecord | null>(null);
+  // True when the stored record had to be re-dated (see readRecord).
+  const recordShiftedRef = useRef(false);
+  // Which place the prayer times are for, and whether it has just changed.
+  const placeKeyRef = useRef<string | null>(null);
+  const placeChangedRef = useRef(false);
 
   // Update current time every minute for prayer window calculations
   useEffect(() => {
@@ -1753,7 +1765,15 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     const interval = setInterval(() => {
       setCurrentTime(new Date());
     }, 60000); // Update every minute
-    return () => clearInterval(interval);
+    // Coming back after a night in the background must turn the day over now,
+    // not up to a minute later with yesterday's prayers still showing.
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setCurrentTime(new Date());
+    });
+    return () => {
+      clearInterval(interval);
+      sub.remove();
+    };
   }, []);
 
   // Calculate time until next prayer + ring progress (updates every second)
@@ -1846,118 +1866,118 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     return () => clearInterval(interval);
   }, [timings, nextPrayer, upcoming, prayerConfig?.manualCoords?.timezone]);
 
-  // ── Location-change guard ─────────────────────────────────────────────────────
-  // When the user switches between cities (or clears manual override back to GPS)
-  // the displayed prayer times change timezone context.  Any prayers ticked under
-  // the old context are no longer meaningful, so we wipe today's completed set.
+  // ── Turning the day over ──────────────────────────────────────────────────────
+  //
+  // The one place a day's prayers are cleared and the day that ended is judged.
+  // It happens at Fajr, whether the app is opened after it or is already running.
+  // Opening between midnight and Fajr changes nothing: last night's Isha is still
+  // open, so yesterday is not over and cannot have been missed yet.
+  //
+  // Choosing another city never clears what was logged. If that city's clock is
+  // on a later day, today's record is put aside and comes back if the user does;
+  // and a day that only ended because of the move is not held against anyone.
   useEffect(() => {
-    if (!stateLoaded) return;
-    const key = prayerConfig?.manualCoords
+    if (!stateLoaded || !prayerConfig?.locationReady) return;
+    const key = prayerConfig.manualCoords
       ? `${prayerConfig.manualCoords.lat.toFixed(3)},${prayerConfig.manualCoords.lng.toFixed(3)}`
       : 'gps';
-    if (prevCoordKeyRef.current === null) {
-      // First call after hydration - just record, don't wipe.
-      prevCoordKeyRef.current = key;
-      return;
+    if (placeKeyRef.current !== key) {
+      placeChangedRef.current = placeKeyRef.current !== null;
+      placeKeyRef.current = key;
+      // The times still on hand are the old place's. New ones are on their way
+      // and run this effect again.
+      if (placeChangedRef.current) return;
     }
-    if (prevCoordKeyRef.current !== key) {
-      prevCoordKeyRef.current = key;
-      const today = new Date().toDateString();
-      setCompletedPrayers(new Set());
-      setMadeUpPrayers(new Set());
-      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [], madeUp: [] }));
+    if (loading || !timings?.Fajr) return;
+
+    const today = prayerDayAt(new Date(), timings.Fajr, prayerConfig.manualCoords?.timezone);
+    const { record, closed } = rollRecord(recordRef.current, today);
+    const forgiven = placeChangedRef.current || recordShiftedRef.current;
+    placeChangedRef.current = false;
+    recordShiftedRef.current = false;
+
+    if (record !== recordRef.current) {
+      saveRecord(record);
+      setCompletedPrayers(new Set(record.prayers));
+      setMadeUpPrayers(new Set(record.madeUp));
     }
-  }, [prayerConfig?.manualCoords, stateLoaded]);
+    setRecordDay(record.date);
+    if (closed && !forgiven) checkForMissed(closed, today);
+  }, [timings, loading, currentTime, stateLoaded, prayerConfig?.manualCoords, prayerConfig?.locationReady]);
 
-  // ── Live Fajr reset ──────────────────────────────────────────────────────────
-  // When the app is running and Fajr time arrives, clear the previous day's
-  // completed prayers. Gated on stateLoaded so we don't race with loadState.
-  useEffect(() => {
-    if (!timings?.Fajr || !stateLoaded) return;
+  const saveRecord = (record: DayRecord) => {
+    recordRef.current = record;
+    return AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify(record)).catch((error) => {
+      console.error('Error saving completed prayers:', error);
+    });
+  };
 
-    const today = new Date().toDateString();
-    const [fajrH, fajrM] = timings.Fajr.split(':').map(Number);
-    const fajrMinutes = fajrH * 60 + fajrM;
-    const nowMinutes = getPrayerTzMinutes(new Date(), prayerConfig?.manualCoords?.timezone);
+  // Update the record for the day being logged.
+  const updateRecord = (changes: { prayers?: string[]; madeUp?: string[] }) => {
+    const base = recordRef.current ?? rollRecord(null, recordDayNow()).record;
+    return saveRecord({ ...base, ...changes });
+  };
 
-    if (nowMinutes >= fajrMinutes && fajrResetDoneRef.current !== today) {
-      fajrResetDoneRef.current = today;
-      setCompletedPrayers(new Set());
-      setMadeUpPrayers(new Set());
-      AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [], madeUp: [] }));
-      AsyncStorage.setItem('@GrowPray:fajrResetDate', today);
+  // The prayer day a log made right now belongs to.
+  const recordDayNow = (): string =>
+    recordRef.current?.date
+    ?? (timings?.Fajr
+      ? prayerDayAt(new Date(), timings.Fajr, prayerConfig?.manualCoords?.timezone)
+      : new Date().toDateString());
+
+  // Work out which of a finished day's prayers were missed, and hand them to the
+  // streak-freeze step. Streaks stay as they are until that has run.
+  const checkForMissed = async (closed: DayRecord, today: string) => {
+    try {
+      // Days inside a rest period are excused. Read straight from storage: this
+      // can run before the rest hook has loaded, and it has to cover a rest that
+      // has already ended as well as one still running.
+      const [restRaw, restHistoryRaw, resolvedOn] = await Promise.all([
+        AsyncStorage.getItem(REST_PERIOD_KEY),
+        AsyncStorage.getItem(REST_HISTORY_KEY),
+        AsyncStorage.getItem('@GrowPray:freezeResolvedDate'),
+      ]);
+      // One freeze, or one broken streak, a day at most.
+      if (resolvedOn === new Date().toDateString()) return;
+      const todayNumber = dayNumberFromDateString(today);
+      if (todayNumber === null) return;
+      const missed = detectMissedPrayers(
+        closed,
+        dateFromDayNumber(todayNumber),
+        restSpansFromStorage(restRaw, restHistoryRaw),
+      );
+      if (missed.length > 0) setMissedPrayers(missed);
+    } catch (error) {
+      // Storage trouble must never cost anyone a streak.
+      console.error('Error checking for missed prayers:', error);
     }
-  }, [timings?.Fajr, currentTime, stateLoaded]);
+  };
 
   const loadState = async () => {
     try {
-      const today = new Date().toDateString();
-
-      // Load completed prayers - keep yesterday's if we haven't crossed Fajr yet
-      // (the live Fajr effect will clear them at the right time once timings load)
-      const storedPrayers = await AsyncStorage.getItem(COMPLETED_PRAYERS_KEY);
-      let savedPrayersData = null;
-      if (storedPrayers) {
-        savedPrayersData = JSON.parse(storedPrayers);
-        const prevDay = new Date();
-        prevDay.setDate(prevDay.getDate() - 1);
-        const prevDayStr = prevDay.toDateString();
-        const savedMadeUp: string[] = Array.isArray(savedPrayersData.madeUp) ? savedPrayersData.madeUp : [];
-        if (savedPrayersData.date === today) {
-          // Same calendar day - restore as-is
-          setCompletedPrayers(new Set(savedPrayersData.prayers));
-          setMadeUpPrayers(new Set(savedMadeUp));
-        } else if (savedPrayersData.date === prevDayStr) {
-          // Yesterday's prayers: keep them visible until the live Fajr effect clears them
-          setCompletedPrayers(new Set(savedPrayersData.prayers));
-          setMadeUpPrayers(new Set(savedMadeUp));
-        } else {
-          // Older than yesterday - clear immediately
-          await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: [] }));
+      // The last day's prayers. Shown at once if they are from today or
+      // yesterday, so a logged prayer does not blink off while the times load.
+      // Whether that day is over is decided in "Turning the day over" above,
+      // once Fajr is known.
+      const [storedPrayers, lastFajrReset] = await Promise.all([
+        AsyncStorage.getItem(COMPLETED_PRAYERS_KEY),
+        AsyncStorage.getItem('@GrowPray:fajrResetDate'),
+      ]);
+      const stored = readRecord(storedPrayers, lastFajrReset);
+      if (stored) {
+        recordRef.current = stored.record;
+        recordShiftedRef.current = stored.shifted;
+        if ((daysSinceRecord(stored.record, new Date()) ?? 2) <= 1) {
+          setCompletedPrayers(new Set(stored.record.prayers));
+          setMadeUpPrayers(new Set(stored.record.madeUp));
         }
       }
 
       // Load per-prayer streaks
       const storedStreaks = await AsyncStorage.getItem(STREAKS_KEY);
-      let currentStreaks: PrayerStreaks = { ...DEFAULT_STREAKS };
       if (storedStreaks) {
         const parsed = JSON.parse(storedStreaks);
-        currentStreaks = { ...DEFAULT_STREAKS, ...parsed.counts };
-      }
-
-      // Check each prayer individually - detect missed prayers for freeze prompt
-      // Check if freeze resolution already happened today
-      const storedFreezeResolved = await AsyncStorage.getItem('@GrowPray:freezeResolvedDate');
-      const freezeAlreadyResolved = storedFreezeResolved === today;
-
-      // Compared as calendar days, not as toDateString() strings: those start
-      // with the weekday name, so `<` on them is alphabetical, and a record
-      // saved today was being read as "older than yesterday" on most days of
-      // the week - all five prayers flagged missed on every reopen.
-      //
-      // Days inside a rest period are excused. Read straight from storage: this
-      // runs on mount, before the rest hook has loaded, and it has to cover a
-      // rest that has already ended as well as one still running.
-      const [restRaw, restHistoryRaw] = await Promise.all([
-        AsyncStorage.getItem(REST_PERIOD_KEY),
-        AsyncStorage.getItem(REST_HISTORY_KEY),
-      ]);
-      const rests = restSpansFromStorage(restRaw, restHistoryRaw);
-      const detectedMissed: string[] = detectMissedPrayers(savedPrayersData, new Date(), rests);
-
-      if (detectedMissed.length > 0 && !freezeAlreadyResolved) {
-        // Defer streak reset - let the freeze prompt handle it
-        setMissedPrayers(detectedMissed);
-        // Keep current streaks intact until resolved
-        setStreaks(currentStreaks);
-      } else {
-        // No missed prayers, or freeze already resolved today - streaks stay as-is
-        // Save updated streaks
-        await AsyncStorage.setItem(STREAKS_KEY, JSON.stringify({
-          counts: currentStreaks,
-          lastDate: today,
-        }));
-        setStreaks(currentStreaks);
+        setStreaks({ ...DEFAULT_STREAKS, ...parsed.counts });
       }
 
       // Load XP
@@ -1976,12 +1996,6 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       const storedHistory = await AsyncStorage.getItem(PRAYER_HISTORY_KEY);
       if (storedHistory) {
         setPrayerHistory(JSON.parse(storedHistory));
-      }
-
-      // Restore fajr reset ref so we don't double-reset if app is opened after Fajr
-      const storedFajrReset = await AsyncStorage.getItem('@GrowPray:fajrResetDate');
-      if (storedFajrReset) {
-        fajrResetDoneRef.current = storedFajrReset;
       }
 
       setStateLoaded(true);
@@ -2257,21 +2271,11 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
 
     // Persist completed prayers
     try {
-      const today = new Date().toDateString();
-      await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({
-        date: today,
-        prayers: Array.from(newCompleted),
-        madeUp: Array.from(madeUpPrayers),
-      }));
+      await updateRecord({ prayers: Array.from(newCompleted) });
 
-      // Also persist to prayer history log (keyed by YYYY-MM-DD)
-      const dateKey = (() => {
-        const d = new Date();
-        const y = d.getFullYear();
-        const m = String(d.getMonth() + 1).padStart(2, '0');
-        const day = String(d.getDate()).padStart(2, '0');
-        return `${y}-${m}-${day}`;
-      })();
+      // Also persist to prayer history log (keyed by YYYY-MM-DD, the prayer day:
+      // an Isha logged after midnight goes with the day it belongs to)
+      const dateKey = dayKeyFromDateString(recordDayNow()) as string;
       const updatedHistory = { ...prayerHistory, [dateKey]: Array.from(newCompleted) };
       setPrayerHistory(updatedHistory);
       await AsyncStorage.setItem(PRAYER_HISTORY_KEY, JSON.stringify(updatedHistory));
@@ -2317,15 +2321,10 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
 
     try {
       await AsyncStorage.setItem(XP_KEY, JSON.stringify(newXp));
-      await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({
-        date: new Date().toDateString(),
-        prayers: Array.from(completedPrayers),
-        madeUp: Array.from(nextMadeUp),
-      }));
+      await updateRecord({ madeUp: Array.from(nextMadeUp) });
       // Same forward-only log the on-time path writes to, so history can tell
       // the two apart later.
-      const d = new Date();
-      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const dateKey = dayKeyFromDateString(recordDayNow()) as string;
       const rawLog = await AsyncStorage.getItem(PRAYER_TIMING_LOG_KEY);
       const log: Record<string, Record<string, string>> = rawLog ? JSON.parse(rawLog) : {};
       log[dateKey] = { ...(log[dateKey] || {}), [prayer]: 'madeUp' };
@@ -2371,10 +2370,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
       setRewardPopup({ visible: true, xp: xpEarned, baseXp, multiplier: totalXpMultiplier, coins: coinsEarned });
     }
     setCompletedPrayers(newCompleted);
-    try {
-      const today = new Date().toDateString();
-      await AsyncStorage.setItem(COMPLETED_PRAYERS_KEY, JSON.stringify({ date: today, prayers: Array.from(newCompleted) }));
-    } catch (e) {}
+    await updateRecord({ prayers: Array.from(newCompleted) });
   };
 
   const hideMilestonePopup = () => {
@@ -2402,6 +2398,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     loading,
     completedPrayers,
     madeUpPrayers,
+    recordDay,
     logMadeUpPrayer,
     streaks,
     xp,
@@ -2913,6 +2910,10 @@ function AppInner() {
   const [calcMethodKey, setCalcMethodKey] = useState<PrayerMethodKey | null>(null);
   const [manualCity, setManualCity] = useState('');
   const [manualCoords, setManualCoords] = useState<{ lat: number; lng: number; countryCode?: string; timezone?: string } | undefined>(undefined);
+  // Nothing may ask where the user is until a saved city has had its chance:
+  // starting on GPS and switching a moment later looked like a change of city
+  // on every launch.
+  const [prayerSettingsLoaded, setPrayerSettingsLoaded] = useState(false);
 
   // Load prayer settings from AsyncStorage
   useEffect(() => {
@@ -2927,7 +2928,7 @@ function AppInner() {
       if (savedMethod && savedMethod in PRAYER_METHODS) setCalcMethodKey(savedMethod as PrayerMethodKey);
       if (savedCity) setManualCity(savedCity);
       if (savedCoords) { try { setManualCoords(JSON.parse(savedCoords)); } catch {} }
-    })();
+    })().catch(() => {}).finally(() => setPrayerSettingsLoaded(true));
   }, []);
 
   const handleManualCitySearch = useCallback(async (city: string): Promise<{ lat: number; lng: number; countryCode?: string; displayName: string }[]> => {
@@ -3005,8 +3006,8 @@ function AppInner() {
     madhab,
     methodKey: calcMethodKey,
     manualCoords,
-    locationReady: showOnboarding === false,
-  }), [madhab, calcMethodKey, manualCoords, showOnboarding]);
+    locationReady: showOnboarding === false && prayerSettingsLoaded,
+  }), [madhab, calcMethodKey, manualCoords, showOnboarding, prayerSettingsLoaded]);
 
   const handleSetMadhab = useCallback(async (m: Madhab) => {
     setMadhab(m);
@@ -3266,26 +3267,28 @@ function AppInner() {
 
   // Consistency multiplier: record perfect day when all 5 prayers are completed
   useEffect(() => {
+    // Wait for the saved run: counting on from an unloaded 0 overwrote it with 1.
+    if (!consistency.loaded || !prayerState.recordDay) return;
     if (prayerState.completedPrayers.size === 5) {
-      consistency.recordPerfectDay();
+      consistency.recordPerfectDay(prayerState.recordDay);
     }
-  }, [prayerState.completedPrayers.size]);
+  }, [prayerState.completedPrayers.size, prayerState.recordDay, consistency.loaded]);
 
   // Consistency multiplier: reset when prayers are missed (after freeze resolution)
   useEffect(() => {
-    if (!prayerState.stateLoaded) return;
+    if (!prayerState.stateLoaded || !consistency.loaded) return;
     if (prayerState.missedPrayers.length > 0) return; // wait until freeze resolution
     // All-prayer freeze protects the consistency multiplier - skip reset for this render
     if (allFreezeUsedTodayRef.current) {
       allFreezeUsedTodayRef.current = false;
-      consistency.preservePerfectDays();
+      if (prayerState.recordDay) consistency.preservePerfectDays(prayerState.recordDay);
       return;
     }
     const anyBroken = Object.values(prayerState.streaks).some(s => s === 0);
     if (anyBroken && consistency.perfectDays > 0) {
       consistency.resetPerfectDays();
     }
-  }, [prayerState.stateLoaded, prayerState.missedPrayers.length, prayerState.streaks]);
+  }, [prayerState.stateLoaded, prayerState.missedPrayers.length, prayerState.streaks, consistency.loaded]);
 
   // Animate plant modal on visibility change
   useEffect(() => {
@@ -3459,7 +3462,9 @@ function AppInner() {
 
   const [showFreezeProtectedBanner, setShowFreezeProtectedBanner] = useState<string | null>(null);
   const bannerAnim = useRef(new Animated.Value(0)).current;
-  const [freezeAutoResolved, setFreezeAutoResolved] = useState(false);
+  // The set of missed prayers already dealt with. Per set rather than once per
+  // launch: the app can stay open for days, and each morning is judged afresh.
+  const resolvedMissedRef = useRef<string[] | null>(null);
 
   // Handle streak freeze purchase
   const handlePurchaseFreeze = useCallback(async (cost: number): Promise<boolean> => {
@@ -3744,19 +3749,20 @@ function AppInner() {
 
   // Auto-consume freeze when missed prayers detected - fires after loading screen is gone
   useEffect(() => {
-    if (!appFullyReady || !prayerState.stateLoaded || freezeAutoResolved) return;
+    if (!appFullyReady || !prayerState.stateLoaded) return;
     // Wait until this month's Premium freezes have been checked. Otherwise a
     // subscriber opening on the 1st with a missed prayer and an empty inventory
     // lost the streak a moment before the freezes that would have saved it arrived.
     if (monthlyFreezesCheckedFor === null) return;
     if (prayerState.missedPrayers.length === 0) return;
+    if (resolvedMissedRef.current === prayerState.missedPrayers) return;
+    resolvedMissedRef.current = prayerState.missedPrayers;
 
     const protectable = prayerState.missedPrayers.filter(p => (prayerState.streaks[p] || 0) > 0);
 
     if (protectable.length === 0) {
       // Nothing worth protecting - resolve immediately with no freeze
       prayerState.resolveStreakFreeze([]);
-      setFreezeAutoResolved(true);
       return;
     }
 
@@ -3767,7 +3773,6 @@ function AppInner() {
       setFreezeCount(updated);
       AsyncStorage.setItem('@GrowPray:freezeInventory', JSON.stringify(updated));
       prayerState.resolveStreakFreeze([...prayerState.missedPrayers]);
-      setFreezeAutoResolved(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowFreezeProtectedBanner('Your Streak Freeze protected your streaks.');
       bannerAnim.setValue(0);
@@ -3779,9 +3784,8 @@ function AppInner() {
     } else {
       // No freezes - let streaks break silently
       prayerState.resolveStreakFreeze([]);
-      setFreezeAutoResolved(true);
     }
-  }, [appFullyReady, prayerState.stateLoaded, prayerState.missedPrayers, freezeCount, freezeAutoResolved, monthlyFreezesCheckedFor]);
+  }, [appFullyReady, prayerState.stateLoaded, prayerState.missedPrayers, freezeCount, monthlyFreezesCheckedFor]);
 
   useEffect(() => {
     AsyncStorage.getItem('@GrowPray:onboardingComplete').then((val) => {
@@ -3941,7 +3945,6 @@ function AppInner() {
     ? lastXpAt + restOverlapMs(lastXpAt, Date.now(), restSpans)
     : lastXpAt;
 
-  // Pass isResting to disable notifications during rest
   const { 
     notificationsEnabled, 
     toggleNotifications,
@@ -3950,17 +3953,17 @@ function AppInner() {
     reflectionReminderEnabled,
     toggleReflectionReminder,
   } = useNotifications(
-    isResting ? null : prayerState.timings,  // Don't schedule if resting
+    prayerState.timings,
     prayerState.completedPrayers,
-    isResting ? null : prayerState.deadlines,
+    prayerState.deadlines,
     decayClockStart,
     gardenState.totalRecoveredTiles > 0,
     showOnboarding === false,
-    isResting ? null : prayerState.upcoming,
-    // Passing null timings only stops NEW alerts being booked. The ten days of
-    // alerts already queued, the decay warnings and the win-back ladder all
-    // kept firing through a rest. `paused` cancels them and holds them off.
-    isResting,
+    prayerState.upcoming,
+    dayKeyFromDateString(prayerState.recordDay),
+    // During a rest nothing is sent before it ends, but the alerts for after it
+    // are booked now, so they come back even if the app is not opened that day.
+    restPeriod ? Date.parse(restPeriod.endDate) : null,
   );
 
   // Pre-load the loading screen image first, then load everything else
@@ -4402,6 +4405,7 @@ function AppInner() {
         streaks={prayerState.streaks}
         prayerHistory={prayerState.prayerHistory}
         completedToday={prayerState.completedPrayers}
+        completedDay={dayKeyFromDateString(prayerState.recordDay)}
       />
       
       {/* Garden Expansion Confirmation Modal */}
@@ -5489,15 +5493,14 @@ function AppInner() {
 
               <TouchableOpacity
                 onPress={async () => {
-                  // Simulate missed prayers + reset auto-resolve gate so the
-                  // auto-consume effect fires again on next render cycle
+                  // Simulate missed prayers; a new set always runs the
+                  // auto-consume effect again
                   const simMissed = ['Fajr', 'Dhuhr'];
                   const updatedStreaks = { ...prayerState.streaks };
                   simMissed.forEach(p => { if ((updatedStreaks[p] || 0) === 0) updatedStreaks[p] = 5; });
                   await AsyncStorage.setItem('@GrowPray:streaks', JSON.stringify({ counts: updatedStreaks, lastDate: new Date().toDateString() }));
                   await AsyncStorage.removeItem('@GrowPray:freezeResolvedDate');
                   await prayerState.debugSimulateMissed(simMissed);
-                  setFreezeAutoResolved(false); // re-arms the auto-consume effect
                   setShowDebugModal(false);
                 }}
                 style={{
@@ -5607,6 +5610,7 @@ function AppInner() {
               streaks={prayerState.streaks}
               prayerHistory={prayerState.prayerHistory}
               completedToday={prayerState.completedPrayers}
+              completedDay={dayKeyFromDateString(prayerState.recordDay)}
               isPremium={premium.isPremium}
               onOpenPaywall={(reason) => { setActiveTab('garden'); setPaywallReason(reason); setShowPaywall(true); }}
             />
