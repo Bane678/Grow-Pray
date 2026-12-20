@@ -96,7 +96,7 @@ export const DailyReflectionCard = React.memo(function DailyReflectionCard({
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.heroTitle}>Qur'an & Hadith</Text>
           <Text style={styles.heroSubtitle}>
-            114 surahs · Nawawi's 40 · free to read
+            114 surahs · Nawawi hadith · free to read
           </Text>
         </View>
         <MaterialCommunityIcons name="chevron-right" size={22} color="rgba(232,224,214,0.5)" />

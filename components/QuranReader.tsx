@@ -5,6 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
   FlatList,
+  Linking,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -393,7 +394,7 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
             {quranBookmarks.length > 0 || resumeSurah ? <View style={{ height: 12 }} /> : null}
           </View>
         }
-        ListFooterComponent={<Text style={styles.credit}>{TRANSLATION_CREDIT}</Text>}
+        ListFooterComponent={<TextCredit />}
       />
     );
   }
@@ -495,7 +496,7 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
                 <MaterialCommunityIcons name="arrow-right" size={20} color={ACCENT} />
               </TouchableOpacity>
             )}
-            <Text style={styles.credit}>{TRANSLATION_CREDIT}</Text>
+            <TextCredit />
           </View>
         }
       />
@@ -505,9 +506,27 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
 
 // Shown at the foot of the index and of every surah. The Arabic is Tanzil's
 // Uthmani text and the English is Yusuf Ali (1934), which is public domain -
-// crediting both is what keeps that provenance visible to a reader.
-const TRANSLATION_CREDIT =
-  'Arabic: Tanzil (Uthmani) · English translation: Abdullah Yusuf Ali (1934), public domain';
+// crediting both is what keeps that provenance visible to a reader. Tanzil's
+// licence also requires the link to tanzil.net (notice in data/quran.ts).
+const TANZIL_URL = 'https://tanzil.net';
+
+function TextCredit() {
+  return (
+    <Text style={styles.credit}>
+      Arabic: Tanzil Project (Uthmani),{' '}
+      <Text
+        style={styles.creditLink}
+        onPress={() => { Linking.openURL(TANZIL_URL).catch(() => {}); }}
+        accessibilityRole="link"
+        accessibilityLabel="Open tanzil.net"
+        suppressHighlighting
+      >
+        tanzil.net
+      </Text>
+      {' '}· English translation: Abdullah Yusuf Ali (1934), public domain
+    </Text>
+  );
+}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
@@ -520,6 +539,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 18,
   },
+  creditLink: { color: 'rgba(232,224,214,0.6)', textDecorationLine: 'underline' },
 
   // ── Continue reading ──
   resumeCard: {

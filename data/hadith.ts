@@ -41,7 +41,7 @@ export interface Hadith {
 
 export const HADITH_COLLECTION = {
   title: "Al-Arba'in al-Nawawiyya",
-  subtitle: "Imam al-Nawawi's Forty Hadith",
+  subtitle: "Selected hadith from Imam al-Nawawi's Forty",
 } as const;
 
 const HADEETHENC_CREDIT = 'HadeethEnc.com v1.25.0';

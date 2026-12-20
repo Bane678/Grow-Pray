@@ -1529,7 +1529,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           {/* The anti-paywall promise still earns its place, but as one quiet
               line rather than a bordered box competing with the table. */}
           <Text style={nstyles.cmpFootnote}>
-            The full Qur'an, Nawawi's 40, prayer times and duas stay free for everyone, always.
+            The full Qur'an, Nawawi's hadith, prayer times and duas stay free for everyone, always.
           </Text>
 
           {/* Plan selector.
@@ -1736,7 +1736,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           <Text style={nstyles.reflEyebrow}>ALSO IN YOUR GARDEN</Text>
           <Text style={nstyles.reflTitle}>The Qur'an, always open.</Text>
           <Text style={nstyles.reflBody}>
-            The full Qur'an and Imam an-Nawawi's Forty Hadith, in the app from
+            The full Qur'an and selected hadith from Imam an-Nawawi's Forty, in the app from
             day one. No unlocks, no counters.
           </Text>
 
@@ -1827,7 +1827,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
                 acquisition asset here, never a padlock. */}
             <View style={nstyles.freeRow}>
               <MaterialCommunityIcons name="book-open-page-variant" size={15} color="#f0c27a" />
-              <Text style={nstyles.freeRowText}>The full Qur'an & Nawawi's 40 Hadith - free, for everyone, forever.</Text>
+              <Text style={nstyles.freeRowText}>The full Qur'an & selected Nawawi hadith - free, for everyone, forever.</Text>
             </View>
             <View style={styles.pillarHighlights}>
               {features.slice(0, 4).map((f) => (

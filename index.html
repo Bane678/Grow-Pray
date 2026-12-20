@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Grow Pray — Grow a Garden Through Prayer</title>
-<meta name="description" content="Grow Pray turns your five daily prayers into a living garden. Track salah, build streaks, collect trees, and watch your paradise flourish. Free on iOS.">
+<meta name="description" content="Grow Pray turns your five daily prayers into a living garden. See local prayer times, log your salah, build streaks and watch the garden grow. Free to download on iPhone.">
 <meta property="og:title" content="Grow Pray — Grow a Garden Through Prayer">
-<meta property="og:description" content="Turn your daily prayers into a thriving garden. Track salah, build streaks, and grow your paradise.">
+<meta property="og:description" content="See local prayer times, log your salah and watch a garden grow.">
 <meta property="og:image" content="https://growpray.com/web-assets/screenshot.png">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://growpray.com">
@@ -105,7 +105,7 @@ section{position:relative;padding:96px 0;overflow:hidden}
 .hero-visual{position:relative;display:flex;justify-content:center;align-items:flex-end;animation:growUp .9s cubic-bezier(.16,.84,.44,1) .15s both}
 .phone{position:relative;width:300px;border-radius:42px;background:#0a1422;padding:12px;box-shadow:0 40px 90px rgba(0,0,0,.6),0 0 0 2px rgba(255,255,255,.08),0 0 60px rgba(95,217,154,.12);z-index:4}
 .phone::before{content:"";position:absolute;top:20px;left:50%;transform:translateX(-50%);width:90px;height:7px;background:#1e2a3a;border-radius:99px;z-index:3}
-.phone img{width:100%;border-radius:32px}
+.phone img{width:100%;height:auto;border-radius:32px}
 .float-tree{position:absolute;bottom:-6px;z-index:5;filter:drop-shadow(0 16px 22px rgba(0,0,0,.55))}
 .float-tree.t1{left:-46px;width:122px;animation:sway 6s ease-in-out infinite}
 .float-tree.t2{right:-34px;width:92px;bottom:34px;animation:sway 7s ease-in-out infinite reverse}
@@ -281,7 +281,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
   <div class="container hero-inner">
     <div class="hero-copy">
       <h1>Grow a garden<br>through <span class="leaf">prayer</span>.</h1>
-      <p class="sub">Every salah you pray on time plants and grows a tree in your own garden. Stay consistent and watch your paradise flourish — let it slip, and it withers.</p>
+      <p class="sub">Check your local prayer times, log each salah, and watch your own garden grow with every prayer.</p>
       <div class="hero-cta" id="download">
         <a href="https://apps.apple.com/app/id6762623534" class="store-badge" aria-label="Download on the App Store"><img src="web-assets/app-store-badge.svg" alt="Download on the App Store"></a>
         <a href="#how" class="btn-ghost">See how it works</a>
@@ -291,17 +291,20 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
            never shipped. Do not put a rating, install count or usage figure here
            until there is a real one to cite. -->
       <div class="trust-strip">
-        <div class="trust-item"><span class="big">Free</span><small>to download · no ads, ever</small></div>
+        <div class="trust-item"><span class="big">Free</span><small>to download · no ads</small></div>
         <div class="trust-sep"></div>
-        <div class="trust-item"><span class="big">Private</span><small>no account · no servers</small></div>
+        <div class="trust-item"><span class="big">Private</span><small>no account · prayer history stored on your iPhone</small></div>
         <div class="trust-sep"></div>
-        <div class="trust-item"><span class="big">On time</span><small>accurate windows, anywhere</small></div>
+        <div class="trust-item"><span class="big">On time</span><small>prayer times for where you are</small></div>
       </div>
     </div>
     <div class="hero-visual">
       <img class="float-tree t1" src="web-assets/tree-oak.png" alt="" width="122">
       <img class="float-tree t2" src="web-assets/tree-cherry.png" alt="" width="92">
-      <div class="phone"><img src="web-assets/screenshot.png" alt="Grow Pray app garden screen" fetchpriority="high"></div>
+      <div class="phone"><picture>
+        <source srcset="web-assets/screenshot-810.webp" type="image/webp">
+        <img src="web-assets/screenshot.png" width="810" height="1753" alt="Grow Pray app garden screen" fetchpriority="high">
+      </picture></div>
     </div>
   </div>
 </header>
@@ -309,32 +312,34 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
 <!-- ===== TRUST ===== -->
 <!-- Sits here, directly after the hero, because this is where a stranger decides
      whether to trust a worship app at all. Every claim below is verifiable in the
-     source: no analytics, ad or auth SDK is installed, and prayer data has no
-     network path off the device. Do not add a claim here that the code does not
-     already keep. -->
+     source: prayer history, streaks and the garden have no network path off the
+     device, and there is no ad or sign-in SDK. The app DOES send anonymous usage
+     events to PostHog (hooks/analytics.ts) and purchase data to RevenueCat
+     (hooks/usePremium.ts), so never write "no servers", "no analytics" or
+     "nothing leaves your phone" here. Keep this in step with privacy-policy.html. -->
 <section class="social">
   <div class="container">
     <div class="sec-head reveal">
       <div class="guide"><img src="web-assets/seedling.png" alt="" loading="lazy"></div>
       <span class="eyebrow">Yours alone</span>
       <h2>Your worship is between you and Allah</h2>
-      <p>No one else is watching — not us, not an advertiser, not a server.</p>
+      <p>We never see which prayers you log, and neither does anyone else.</p>
     </div>
     <div class="trust reveal">
       <div class="t">
         <img src="web-assets/icon-moon.png" alt="" loading="lazy">
-        <b>Nothing leaves your phone</b>
-        <p>Your prayer history, streaks and garden are stored on your device and nowhere else. There is no server holding a record of your worship.</p>
+        <b>Your record stays on your phone</b>
+        <p>Your prayer history, streaks and garden are stored on your iPhone. We do not receive them or keep a copy.</p>
       </div>
       <div class="t">
         <img src="web-assets/icon-hands.png" alt="" loading="lazy">
         <b>No account, ever</b>
-        <p>No sign-up, no email, no password to forget. Open the app and start praying — there is nothing to create and nothing to log into.</p>
+        <p>No sign-up, no email, no password to forget. Open the app and start. There is nothing to create and nothing to log into.</p>
       </div>
       <div class="t">
         <img src="web-assets/icon-scroll.png" alt="" loading="lazy">
-        <b>No ads, no tracking</b>
-        <p>Not a single advertising or analytics library is in the app. Your habits are not measured, profiled or sold to anyone.</p>
+        <b>No ads, and clear about data</b>
+        <p>The app sends anonymous usage events, such as which setup screen was viewed, and purchase data so Premium works. Never your name, location or prayers. <a href="/privacy-policy.html" style="text-decoration:underline">See exactly what is sent</a>.</p>
       </div>
     </div>
   </div>
@@ -354,19 +359,19 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
         <span class="num">01</span>
         <div class="art"><img src="web-assets/fajr.png" alt="" loading="lazy" style="border-radius:14px;max-height:110px;object-fit:cover;width:150px"></div>
         <h3>Pray on time</h3>
-        <p>Accurate, location-based times for all five prayers — with gentle reminders before each window closes.</p>
+        <p>See the times of all five prayers for where you are, with a reminder when each begins and another before it ends.</p>
       </div>
       <div class="step">
         <span class="num">02</span>
         <div class="art"><img src="web-assets/stage-growing.png" alt="" loading="lazy"></div>
         <h3>Watch it grow</h3>
-        <p>Each salah waters your tree. It climbs through four stages — from fragile sapling to flourishing and heavy with fruit.</p>
+        <p>Log each salah to earn XP. It brings new ground to life and grows your trees through four stages, from sapling to flourishing.</p>
       </div>
       <div class="step">
         <span class="num">03</span>
         <div class="art"><img src="web-assets/tree-golden.png" alt="" loading="lazy"></div>
-        <h3>Build your paradise</h3>
-        <p>Earn coins and XP, keep streaks alive, and unlock eight tree species to fill your garden.</p>
+        <h3>Make it your own</h3>
+        <p>Earn coins, keep your streaks going, and choose from eight tree species to fill your garden.</p>
       </div>
     </div>
   </div>
@@ -379,7 +384,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="guide"><img src="web-assets/seedling.png" alt="" loading="lazy"></div>
       <span class="eyebrow">Five prayers, one rhythm</span>
       <h2>Your whole day, from Fajr to Isha</h2>
-      <p>Each prayer has its own moment — and its own sky. Mark it the instant you've prayed and keep the rhythm going.</p>
+      <p>Each prayer has its own moment — and its own sky. Log it once you've prayed and keep the rhythm going.</p>
     </div>
     <div class="day-rail reveal">
       <div class="prayer"><span class="tick">✓</span><img class="scene" src="web-assets/fajr.png" alt="Fajr" loading="lazy"><div class="meta"><span class="nm">Fajr</span><span class="tm">4:16 AM</span></div></div>
@@ -398,7 +403,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="guide"><img src="web-assets/seedling.png" alt="" loading="lazy"></div>
       <span class="eyebrow">The core idea</span>
       <h2>Your consistency, made visible</h2>
-      <p>A tree mirrors your devotion. Pray on time and it climbs through four beautiful stages — from a fragile sapling to a flourishing tree heavy with fruit.</p>
+      <p>Plant a tree, keep logging your prayers, and it grows through four stages, from a small sapling to a flourishing tree.</p>
     </div>
     <div class="growth-stages reveal">
       <div class="stage"><div class="pot"><img src="web-assets/stage-sapling.png" style="max-height:90px" alt="Sapling stage" loading="lazy"></div><div class="lbl">Sapling</div><div class="desc">Your first prayers</div></div>
@@ -407,7 +412,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="arrow">→</div>
       <div class="stage"><div class="pot"><img src="web-assets/stage-grown.png" style="max-height:165px" alt="Grown stage" loading="lazy"></div><div class="lbl">Grown</div><div class="desc">Going strong</div></div>
       <div class="arrow">→</div>
-      <div class="stage"><div class="pot"><img src="web-assets/stage-flourishing.png" style="max-height:195px" alt="Flourishing stage" loading="lazy"></div><div class="lbl">Flourishing</div><div class="desc">Devotion rewarded</div></div>
+      <div class="stage"><div class="pot"><img src="web-assets/stage-flourishing.png" style="max-height:195px" alt="Flourishing stage" loading="lazy"></div><div class="lbl">Flourishing</div><div class="desc">A habit in full bloom</div></div>
     </div>
   </div>
 </section>
@@ -424,10 +429,10 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
     <div class="feat-grid reveal">
       <div class="feat"><img src="web-assets/icon-location.png" alt="" loading="lazy"><b>Qibla compass</b><p>Find the direction of the Kaaba anywhere on earth, in one glance.</p></div>
       <div class="feat"><img src="web-assets/icon-hands.png" alt="" loading="lazy"><b>Digital tasbih</b><p>Count your dhikr beautifully, with haptic feedback on every bead.</p></div>
-      <div class="feat"><img src="web-assets/icon-scroll.png" alt="" loading="lazy"><b>Authentic duas</b><p>Morning, evening, sleep and travel supplications — always at hand.</p></div>
+      <div class="feat"><img src="web-assets/icon-scroll.png" alt="" loading="lazy"><b>Authentic duas</b><p>After salah, morning, evening, sleep and travel supplications, always at hand.</p></div>
       <div class="feat"><img src="web-assets/icon-moon.png" alt="" loading="lazy"><b>Daily reflection</b><p>A fresh ayah or hadith each day to carry with you.</p></div>
-      <div class="feat"><img src="web-assets/streak-freeze.png" alt="" loading="lazy"><b>Streak freezes</b><p>Life happens. Protect your hard-earned streaks when it does.</p></div>
-      <div class="feat"><img src="web-assets/icon-trophy.png" alt="" loading="lazy"><b>Weekly challenges</b><p>Milestones at 7, 30 and 100 days, with coin bonuses along the way.</p></div>
+      <div class="feat"><img src="web-assets/streak-freeze.png" alt="" loading="lazy"><b>Streak freezes</b><p>Bought with the coins you earn, and used automatically if you miss a prayer.</p></div>
+      <div class="feat"><img src="web-assets/icon-trophy.png" alt="" loading="lazy"><b>Challenges</b><p>Daily and weekly goals that earn coins, plus streak bonuses at 7, 30 and 100 days.</p></div>
     </div>
   </div>
 </section>
@@ -439,7 +444,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="guide"><img src="web-assets/seedling.png" alt="" loading="lazy"></div>
       <span class="eyebrow">Collect them all</span>
       <h2>Eight tree species to discover</h2>
-      <p>Spend the coins you earn in the Garden Shop to unlock rare trees — from humble oaks to shimmering golden trees reserved for the most devoted.</p>
+      <p>Start with a free classic tree, then spend the coins you earn on new species. Golden and Cedar come with Premium.</p>
     </div>
     <div class="tree-shelf reveal">
       <div class="mound"></div>
@@ -449,7 +454,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="shelf-tree"><img src="web-assets/tree-cherry.png" style="max-height:158px" alt="Cherry blossom tree" loading="lazy"><b>Cherry Blossom</b></div>
       <div class="shelf-tree"><img src="web-assets/tree-willow.png" style="max-height:138px" alt="Willow tree" loading="lazy"><b>Willow</b></div>
       <div class="shelf-tree"><img src="web-assets/tree-palm.png" style="max-height:150px;transform:translateX(18px)" alt="Palm tree" loading="lazy"><b>Palm</b></div>
-      <div class="shelf-tree"><img src="web-assets/tree-cedar.png" style="max-height:128px" alt="Cedar tree" loading="lazy"><b>Cedar</b></div>
+      <div class="shelf-tree"><img src="web-assets/tree-cedar.png" style="max-height:128px" alt="Cedar tree" loading="lazy"><b>✦ Cedar · Premium</b></div>
       <div class="shelf-tree"><img src="web-assets/tree-classic.png" style="max-height:144px" alt="Classic tree" loading="lazy"><b>Classic</b></div>
       <div class="shelf-tree rare"><img src="web-assets/tree-golden.png" style="max-height:150px" alt="Golden premium tree" loading="lazy"><b>✦ Golden · Premium</b></div>
     </div>
@@ -463,7 +468,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       <div class="guide"><img src="web-assets/seedling.png" alt="" loading="lazy"></div>
       <span class="eyebrow">Honest pricing</span>
       <h2>Free to grow. Premium to flourish.</h2>
-      <p>Everything you need to build the habit costs nothing — forever. Premium adds the beautiful extras.</p>
+      <p>Prayer times, logging and reminders cost nothing. Premium gives your garden more room and adds the extras.</p>
     </div>
     <div class="plans reveal">
       <div class="plan free">
@@ -471,32 +476,36 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
         <div class="price">$0 <small>forever</small></div>
         <p class="blurb">The complete prayer companion. No ads, no locked essentials.</p>
         <ul>
-          <li>All five daily prayers, location-accurate times</li>
-          <li>Your living garden & all four growth stages</li>
+          <li>All five daily prayers, with times for where you are</li>
+          <li>A garden up to 7×7, and six tree species</li>
           <li>Per-prayer streaks, coins, XP & challenges</li>
           <li>Qibla compass, tasbih, duas & daily reflections</li>
-          <li>Smart reminders before each window closes</li>
+          <li>Reminders when a prayer begins and before it ends</li>
         </ul>
-        <a href="#download" class="plan-cta">Download free</a>
+        <a href="https://apps.apple.com/app/id6762623534" class="plan-cta">Download free</a>
       </div>
       <div class="plan premium">
         <span class="tag">✦ Premium</span>
-        <h3>Golden Garden</h3>
+        <h3>Premium</h3>
         <!-- Must match App Store Connect exactly: growpray_premium_monthly $6.99/mo,
-             growpray_premium_yearly $44.99/yr, 14-day free trial on both. -->
+             growpray_premium_yearly $44.99/yr, 14-day free trial on both.
+             46% = 1 - 44.99 / (12 x 6.99). The list below must match what
+             hooks/usePremium.ts and components/PaywallModal.tsx grant. -->
         <div class="price">$6.99 <small>/ month</small></div>
-        <p class="blurb">Free for 14 days. Or $44.99 a year — two months saved.</p>
+        <p class="blurb">Free for 14 days. Or $44.99 a year, 46% less than twelve monthly payments.</p>
         <ul>
           <li>Everything in the free garden</li>
-          <li>The shimmering Golden tree species</li>
-          <li>Exclusive boosts & cosmetic upgrades</li>
-          <li>Extra streak freezes for peace of mind</li>
-          <li>Support an independent Muslim developer</li>
+          <li>A garden up to 21×21</li>
+          <li>Golden and Cedar trees</li>
+          <li>3 streak freezes every month</li>
+          <li>Prayer insights and trends</li>
+          <li>Save verses and add your own notes</li>
+          <li>Custom dhikr targets and a dhikr streak</li>
         </ul>
-        <a href="#download" class="plan-cta">Start with the free app</a>
+        <a href="https://apps.apple.com/app/id6762623534" class="plan-cta">Start with the free app</a>
       </div>
     </div>
-    <p class="plans-note">Premium is entirely optional — prayer tracking is never behind a paywall.</p>
+    <p class="plans-note">Premium is entirely optional. Logging your prayers is never behind a paywall. Prices are in US dollars and vary by country.</p>
   </div>
 </section>
 
@@ -511,27 +520,31 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
     <div class="faq reveal">
       <details>
         <summary>Is Grow Pray really free?</summary>
-        <div class="a">Yes. Prayer times, tracking, the garden, streaks, Qibla, tasbih and duas are free forever, with no ads. An optional premium subscription unlocks cosmetic extras like the Golden tree and helps support development.</div>
+        <div class="a">Yes. Prayer times, logging, streaks, Qibla, tasbih, duas and a garden up to 7×7 are free, with no ads. An optional Premium subscription allows a garden up to 21×21 and adds the Golden and Cedar trees, prayer insights, saved verses and custom dhikr targets.</div>
       </details>
       <details>
         <summary>Does it work offline?</summary>
-        <div class="a">Yes. Once your location is set, prayer times are calculated on your device — no connection needed. Your garden, streaks and history are stored locally too.</div>
+        <div class="a">Mostly. Prayer times are calculated on your iPhone, and your garden, streaks, history and the Qur'an are all stored there. You need a connection to search for a city, to buy or restore Premium, and for the app to look up which country you are in, which decides the calculation method it uses.</div>
       </details>
       <details>
         <summary>Which calculation methods and madhabs are supported?</summary>
-        <div class="a">You can choose from the major calculation methods (including Muslim World League, ISNA, Umm al-Qura and more) and set Hanafi or Standard (Shafi'i/Maliki/Hanbali) for Asr timing in Settings.</div>
+        <div class="a">The calculation method is chosen automatically from your country, for example ISNA in North America, Umm al-Qura in Saudi Arabia and Moonsighting Committee in the UK. In Settings you can set Asr to Hanafi or Standard (Shafi'i, Maliki, Hanbali), and choose your city by hand.</div>
       </details>
       <details>
         <summary>Is my data private?</summary>
-        <div class="a">Completely. Your prayer history never leaves your phone — there are no accounts, no servers, and no analytics tracking your worship. Your relationship with Allah stays between you and Him.</div>
+        <div class="a">Your prayer history, streaks and garden stay on your iPhone, and there is no account. The app does send anonymous usage events (such as which setup screen was viewed) and the purchase data needed to run Premium. These never include your name, location or prayers. The <a href="/privacy-policy.html" style="text-decoration:underline">privacy policy</a> lists everything.</div>
       </details>
       <details>
         <summary>What happens if I miss a prayer?</summary>
-        <div class="a">Your tree begins to wither — a gentle nudge, not a punishment. Streak freezes can protect your progress, and Rest Mode pauses everything during travel, illness or menstruation without losing your streaks.</div>
+        <div class="a">That prayer's streak starts again, unless you have a streak freeze, which is used automatically. Your garden is fine: only after more than a day without logging any prayer do its outer tiles start to fade. Your trees are kept, and the garden recovers when you log your next prayer. You can also log a prayer as "made up" later the same day. It earns a little XP but does not keep the streak.</div>
+      </details>
+      <details>
+        <summary>What about the days a sister isn't praying?</summary>
+        <div class="a">Period Mode is for sisters during their period. It holds your streaks, pauses prayer reminders and stops the garden fading. You choose how long it runs, and you can end it early.</div>
       </details>
       <details>
         <summary>Is there an Android version?</summary>
-        <div class="a">Grow Pray is iOS-only for now. An Android version is on the roadmap — email us at support@growpray.com and we'll let you know when it arrives.</div>
+        <div class="a">Grow Pray is iOS-only for now. If you would like an Android version, email us at support@growpray.com.</div>
       </details>
     </div>
   </div>
@@ -542,7 +555,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
   <div class="container">
     <img class="mascot-big" src="web-assets/seedling.png" alt="Seedling mascot" loading="lazy">
     <h2>Plant your first tree today</h2>
-    <p>Turn your salah into a garden you'll be proud to grow. Free, no ads, made with care.</p>
+    <p>Log your next prayer and watch your garden begin. Free to download, no ads, no account.</p>
     <a href="https://apps.apple.com/app/id6762623534" class="store-badge" aria-label="Download on the App Store"><img src="web-assets/app-store-badge.svg" alt="Download on the App Store" loading="lazy"></a>
   </div>
 </section>
@@ -565,7 +578,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
 <!-- ===== STICKY MOBILE CTA ===== -->
 <div class="sticky-cta" id="stickyCta" aria-hidden="true">
   <div class="txt"><img src="web-assets/seedling.png" alt=""><b>Grow Pray — free on iOS</b></div>
-  <a href="#download">Download</a>
+  <a href="https://apps.apple.com/app/id6762623534">Download</a>
 </div>
 
 <script>
