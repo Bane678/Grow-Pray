@@ -42,6 +42,18 @@ the old app first, or the garden goes with it.
 - [ ] Swipe in from the left edge to go back to the garden. The back button does the same.
 - [ ] iPhone Settings, Accessibility, Motion, Reduce Motion on. The trees stand still and no leaves fall. Turn it off again.
 
+**Celebration screens (these come with real use, over days)**
+
+- [ ] Log your fifth prayer of the day. After the coins appear, "A perfect day" fills the screen: the five prayers light up one by one and the perfect-days bar moves on. Tap Alhamdulillah.
+- [ ] On the 7th perfect day in a row, "Your bonus went up" floods the screen gold instead, showing 1.25x.
+- [ ] When any prayer reaches a 7 day streak, the fire screen shows the count rolling to 7 and +50 coins.
+- [ ] When a tree finishes growing (about a week after planting), "Your oak has flourished" (or whichever tree) shows it growing on a tile.
+- [ ] Miss a prayer while you have a streak freeze. Next morning, "Your streaks are safe" shows instead of the old small banner.
+- [ ] On Saturday or later, the first time you open the app, "Your week" shows last Saturday to Friday. Share my week opens the share sheet with a picture of it.
+- [ ] After a whole day without opening the app, "Welcome back" greets you with your next prayer.
+- [ ] Each screen's button only works once it has appeared, and only one screen shows at a time.
+- [ ] With Reduce Motion on, the screens open already finished, with nothing moving.
+
 **Overnight (the most important one)**
 
 - [ ] Leave Isha until after midnight, then log it. It stays ticked, and no streak is lost.

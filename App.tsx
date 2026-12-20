@@ -9,6 +9,8 @@ import { useGardenState, TileState, MAX_GRID_SIZE, GardenSizePreset, GardenDensi
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { ShopModal, TREE_CATALOG } from './components/ShopModal';
 import { PaywallModal } from './components/PaywallModal';
+import { CelebrationHost, type Celebration } from './components/Celebrations';
+import { bonusReached, enqueue, freezeCoverage, mergeFreezeLog, newlyFlourished, recapDue, welcomeBackDue } from './lib/celebrations';
 import { usePremium } from './hooks/usePremium';
 import { useConsistencyMultiplier } from './hooks/useConsistencyMultiplier';
 import { useChallenges, ChallengeId } from './hooks/useChallenges';
@@ -45,6 +47,7 @@ import {
   dayKeyFromDateString,
   dayNumberFromDateString,
   daysSinceRecord,
+  isDayExcused,
   readRecord,
   rollRecord,
   type DayRecord,
@@ -193,9 +196,6 @@ const ICON_XP = require('./assets/Garden Assets/Icons/Icon_XP.png');
 const ICON_LIGHTNING = require('./assets/Garden Assets/Icons/Icon_Lightning.png');
 const ICON_SEEDLING = require('./assets/Garden Assets/Icons/Icon_Seedling.png');
 const ICON_MOON = require('./assets/Garden Assets/Icons/Icon_Moon.png');
-const ICON_TROPHY = require('./assets/Garden Assets/Icons/Icon_Trophy.png');
-const ICON_CROWN = require('./assets/Garden Assets/Icons/Icon_Crown.png');
-const ICON_STAR = require('./assets/Garden Assets/Icons/Icon_Star.png');
 const ICON_SPARKLE = require('./assets/Garden Assets/Icons/Icon_Sparkle.png');
 const ICON_BELL = require('./assets/Garden Assets/Icons/Icon_Bell.png');
 const ICON_LOCATION = require('./assets/Garden Assets/Icons/Icon_Location.png');
@@ -303,6 +303,12 @@ const PREMIUM_FREEZE_GRANT_KEY = '@GrowPray:premiumFreezeGrantMonth';
 const GENDER_KEY = '@GrowPray:gender';
 const PRAYER_HISTORY_KEY = '@GrowPray:prayerHistory';
 const PRAYER_TIMING_LOG_KEY = '@GrowPray:prayerTimingLog';
+// Prayers a streak freeze covered, by day: shown as covered in the weekly recap.
+const FREEZE_LOG_KEY = '@GrowPray:freezeLog';
+// The last day logged before an absence that "welcome back" was shown for.
+const WELCOMED_FOR_KEY = '@GrowPray:welcomedBackFor';
+// The last day of the most recent week whose recap was shown.
+const RECAP_SHOWN_KEY = '@GrowPray:recapShownFor';
 
 // Per-prayer streak type
 type PrayerStreaks = Record<string, number>;
@@ -1556,175 +1562,6 @@ function RewardToast({ xp, baseXp, multiplier, coins, visible, onComplete }: {
   );
 }
 
-// ─── Streak Milestone Celebration Modal ────────────────────────────────────────
-function MilestoneModal({ prayer, streak, bonus, visible, onClose }: {
-  prayer: string;
-  streak: number;
-  bonus: number;
-  visible: boolean;
-  onClose: () => void;
-}) {
-  const scaleAnim = useState(new Animated.Value(0.3))[0];
-  const rotateAnim = useState(new Animated.Value(0))[0];
-  const glowPulse = useState(new Animated.Value(0))[0];
-
-  useEffect(() => {
-    if (visible) {
-      scaleAnim.setValue(0.3);
-      rotateAnim.setValue(-0.1);
-      glowPulse.setValue(0);
-
-      Animated.parallel([
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          tension: 100,
-          friction: 6,
-          useNativeDriver: true,
-        }),
-        Animated.sequence([
-          Animated.timing(rotateAnim, { toValue: 0.08, duration: 80, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: -0.06, duration: 80, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: 0.03, duration: 60, useNativeDriver: true }),
-          Animated.timing(rotateAnim, { toValue: 0, duration: 60, useNativeDriver: true }),
-        ]),
-        Animated.loop(
-          Animated.sequence([
-            Animated.timing(glowPulse, { toValue: 1, duration: 1000, useNativeDriver: true }),
-            Animated.timing(glowPulse, { toValue: 0.3, duration: 1000, useNativeDriver: true }),
-          ])
-        ),
-      ]).start();
-    }
-  }, [visible]);
-
-  if (!visible) return null;
-
-  const getTrophy = () => {
-    if (streak >= 100) return ICON_CROWN;
-    if (streak >= 30) return ICON_TROPHY;
-    return ICON_STAR;
-  };
-
-  const getTitle = () => {
-    if (streak >= 100) return '100 Day Streak!';
-    if (streak >= 30) return '30 Day Streak!';
-    return '7 Day Streak!';
-  };
-
-  const getColor = () => {
-    if (streak >= 100) return '#f59e0b';
-    if (streak >= 30) return '#fbbf24';
-    return '#10b981';
-  };
-
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={{
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.8)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: 30,
-      }}>
-        <Animated.View style={{
-          transform: [
-            { scale: scaleAnim },
-            { rotate: rotateAnim.interpolate({
-              inputRange: [-1, 1],
-              outputRange: ['-1rad', '1rad'],
-            }) },
-          ],
-          alignItems: 'center',
-          backgroundColor: THEME.bg,
-          borderRadius: 28,
-          padding: 32,
-          width: '100%',
-          maxWidth: 320,
-        }}>
-          {/* Glow behind trophy */}
-          <Animated.View style={{
-            position: 'absolute',
-            top: 30,
-            width: 120,
-            height: 120,
-            borderRadius: 60,
-            backgroundColor: getColor(),
-            opacity: glowPulse.interpolate({
-              inputRange: [0, 1],
-              outputRange: [0.05, 0.2],
-            }),
-          }} />
-
-          <Image source={getTrophy()} style={{ width: 56, height: 56, marginBottom: 8 }} resizeMode="contain" />
-          <Text style={{
-            fontSize: 24,
-            fontWeight: '900',
-            color: getColor(),
-            letterSpacing: 2,
-            marginBottom: 4,
-          }}>
-            {getTitle()}
-          </Text>
-          <Text style={{
-            fontSize: 16,
-            fontWeight: '600',
-            color: '#e5e7eb',
-            marginBottom: 2,
-          }}>
-            {prayer} - {streak} Day Streak
-          </Text>
-          <Text style={{
-            fontSize: 14,
-            color: '#9ca3af',
-            marginBottom: 20,
-            textAlign: 'center',
-          }}>
-            Keep it up - your garden is thriving.
-          </Text>
-
-          {bonus > 0 && (
-            <View style={{
-              backgroundColor: 'rgba(251, 191, 36, 0.15)',
-              borderRadius: 14,
-              paddingVertical: 10,
-              paddingHorizontal: 20,
-              marginBottom: 20,
-            }}>
-              <Text style={{
-                fontSize: 16,
-                fontWeight: '800',
-                color: '#fbbf24',
-                textAlign: 'center',
-              }}>
-                +{bonus} Coins Bonus!
-              </Text>
-            </View>
-          )}
-
-          <TouchableOpacity
-            onPress={onClose}
-            style={{
-              backgroundColor: getColor(),
-              borderRadius: 14,
-              paddingVertical: 14,
-              paddingHorizontal: 40,
-            }}
-            activeOpacity={0.7}
-          >
-            <Text style={{
-              color: '#000',
-              fontSize: 16,
-              fontWeight: '800',
-            }}>
-              Continue
-            </Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
-    </Modal>
-  );
-}
-
 // Main Prayer State Management Hook
 function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, boostXpMultiplier: number = 1, boostCoinBonus: number = 0, prayerConfig?: PrayerTimesConfig) {
   const { timings, deadlines, nextPrayer, loading, detectedMethodKey, upcoming, locationError } = usePrayerTimes(prayerConfig);
@@ -1747,6 +1584,10 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
   const [milestonePopup, setMilestonePopup] = useState<{ visible: boolean; prayer: string; streak: number; bonus: number }>({ visible: false, prayer: '', streak: 0, bonus: 0 });
   // Missed prayers pending freeze resolution (deferred streak reset)
   const [missedPrayers, setMissedPrayers] = useState<string[]>([]);
+  // The day those prayers belong to and today, as day numbers: tells the
+  // streak-saved screen whether whole days went by, and the recap which days
+  // a freeze covered.
+  const [missedSpan, setMissedSpan] = useState<{ from: number; to: number } | null>(null);
   const [stateLoaded, setStateLoaded] = useState(false);
 
   // The prayer day (Fajr to Fajr) that completedPrayers describes. Null until
@@ -1947,7 +1788,11 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
         dateFromDayNumber(todayNumber),
         restSpansFromStorage(restRaw, restHistoryRaw),
       );
-      if (missed.length > 0) setMissedPrayers(missed);
+      if (missed.length > 0) {
+        const from = dayNumberFromDateString(closed.date);
+        setMissedSpan(from === null ? null : { from, to: todayNumber });
+        setMissedPrayers(missed);
+      }
     } catch (error) {
       // Storage trouble must never cost anyone a streak.
       console.error('Error checking for missed prayers:', error);
@@ -2418,6 +2263,7 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
     spendCoins,
     earnCoins,
     missedPrayers,
+    missedSpan,
     stateLoaded,
     locationError,
     resolveStreakFreeze,
@@ -3118,6 +2964,18 @@ function AppInner() {
   const premium = usePremium();
   const reviewPrompt = useReviewPrompt();
   const consistency = useConsistencyMultiplier();
+
+  // ── Celebrations: full-screen moments, one at a time ───────────────────────
+  // Anything worth marking is queued here (lib/celebrations decides the order);
+  // the pump further down shows the next one once nothing else is on screen.
+  const [celebrationQueue, setCelebrationQueue] = useState<Celebration[]>([]);
+  const [celebration, setCelebration] = useState<{ item: Celebration; id: number } | null>(null);
+  const celebrate = useCallback((item: Celebration, delayMs = 0) => {
+    const add = () => setCelebrationQueue(q => enqueue(q, item));
+    if (delayMs > 0) setTimeout(add, delayMs); else add();
+  }, []);
+  // A streak-saved screen this session already says welcome back, in effect.
+  const freezeCelebratedRef = useRef(false);
   // Set to true when auto-consume fires so the consistency useEffect skips the reset
   const allFreezeUsedTodayRef = useRef(false);
   // XP multiplier from consistency
@@ -3290,7 +3148,14 @@ function AppInner() {
     // Wait for the saved run: counting on from an unloaded 0 overwrote it with 1.
     if (!consistency.loaded || !prayerState.recordDay) return;
     if (prayerState.completedPrayers.size === 5) {
-      consistency.recordPerfectDay(prayerState.recordDay);
+      consistency.recordPerfectDay(prayerState.recordDay).then(result => {
+        // Null when this day was counted already, as on reopening the app.
+        if (!result) return;
+        // After the reward toast, as the streak milestone has always waited.
+        celebrate({ kind: 'perfectDay', run: result.after, coins: COINS_ALL_FIVE_BONUS }, 1800);
+        const bonus = bonusReached(result.before, result.after);
+        if (bonus) celebrate({ kind: 'bonus', days: bonus.days, multiplier: bonus.multiplier }, 1800);
+      }).catch(() => {});
     }
   }, [prayerState.completedPrayers.size, prayerState.recordDay, consistency.loaded]);
 
@@ -3792,20 +3657,135 @@ function AppInner() {
       const updated = freezeCount - 1;
       setFreezeCount(updated);
       AsyncStorage.setItem('@GrowPray:freezeInventory', JSON.stringify(updated));
-      prayerState.resolveStreakFreeze([...prayerState.missedPrayers]);
+      const missed = [...prayerState.missedPrayers];
+      prayerState.resolveStreakFreeze(missed);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setShowFreezeProtectedBanner('Your Streak Freeze protected your streaks.');
-      bannerAnim.setValue(0);
-      Animated.sequence([
-        Animated.timing(bannerAnim, { toValue: 1, duration: 380, useNativeDriver: true }),
-        Animated.delay(2800),
-        Animated.timing(bannerAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
-      ]).start(() => setShowFreezeProtectedBanner(null));
+      const span = prayerState.missedSpan;
+      freezeCelebratedRef.current = true;
+      celebrate({
+        kind: 'freezeSaved',
+        missed,
+        wholeDays: span ? Math.max(0, span.to - span.from - 1) : 0,
+        freezesLeft: updated,
+        streaks: { ...prayerState.streaks },
+      });
+      if (span) {
+        AsyncStorage.getItem(FREEZE_LOG_KEY).then((raw) => {
+          const log = raw ? JSON.parse(raw) : {};
+          const merged = mergeFreezeLog(log, freezeCoverage(span.from, span.to, missed), span.to);
+          return AsyncStorage.setItem(FREEZE_LOG_KEY, JSON.stringify(merged));
+        }).catch(() => {});
+      }
     } else {
       // No freezes - let streaks break silently
       prayerState.resolveStreakFreeze([]);
     }
   }, [appFullyReady, prayerState.stateLoaded, prayerState.missedPrayers, freezeCount, monthlyFreezesCheckedFor]);
+
+  // A streak milestone (7, 30 or 100 days) is noticed in usePrayerState.
+  useEffect(() => {
+    const m = prayerState.milestonePopup;
+    if (!m.visible) return;
+    celebrate({ kind: 'streak', prayer: m.prayer, days: m.streak, coins: m.bonus });
+    prayerState.hideMilestonePopup();
+  }, [prayerState.milestonePopup.visible]);
+
+  // A tree reaching its last stage. Only a rise in XP counts, and only for a
+  // tree on healthy ground: a withering one is not shown as flourishing.
+  const flourishXpRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!prayerState.stateLoaded || gardenState.loading) return;
+    const previous = flourishXpRef.current;
+    flourishXpRef.current = prayerState.xp;
+    if (previous === null) return;
+    const planted = gardenState.gardenData.plantedTrees;
+    const grown = newlyFlourished(planted, previous, prayerState.xp).filter(([key]) => {
+      const [row, col] = key.split(',').map(Number);
+      return gardenState.getTileState(row, col) === 'recovered';
+    });
+    if (grown.length === 0) return;
+    celebrate({ kind: 'flourished', treeType: grown[0][1], trees: Object.keys(planted).length }, 1800);
+  }, [prayerState.xp, prayerState.stateLoaded, gardenState.loading]);
+
+  // Once a session, after the freeze step has had its say: "welcome back"
+  // after a whole day away, and last week's recap in the week after it.
+  const sessionCelebrationsRef = useRef(false);
+  useEffect(() => {
+    if (sessionCelebrationsRef.current) return;
+    if (!appFullyReady || !prayerState.stateLoaded || showOnboarding !== false || showPreparing) return;
+    if (!prayerState.recordDay || monthlyFreezesCheckedFor === null) return;
+    if (prayerState.missedPrayers.length > 0) return; // the freeze step goes first
+    // A moment's grace: the missed-prayer check runs just after the day is known.
+    const timer = setTimeout(async () => {
+      if (sessionCelebrationsRef.current) return;
+      sessionCelebrationsRef.current = true;
+      try {
+        const today = dayNumberFromDateString(prayerState.recordDay);
+        if (today === null) return;
+        const [timingRaw, freezeRaw, restRaw, restHistoryRaw, welcomedFor, recapShown] = await Promise.all([
+          AsyncStorage.getItem(PRAYER_TIMING_LOG_KEY),
+          AsyncStorage.getItem(FREEZE_LOG_KEY),
+          AsyncStorage.getItem(REST_PERIOD_KEY),
+          AsyncStorage.getItem(REST_HISTORY_KEY),
+          AsyncStorage.getItem(WELCOMED_FOR_KEY),
+          AsyncStorage.getItem(RECAP_SHOWN_KEY),
+        ]);
+        const rests = restSpansFromStorage(restRaw, restHistoryRaw);
+        const input = {
+          history: prayerState.prayerHistory,
+          timing: timingRaw ? JSON.parse(timingRaw) : {},
+          freezes: freezeRaw ? JSON.parse(freezeRaw) : {},
+          isRestDay: (day: number) => isDayExcused(day, rests),
+        };
+        const backFrom = welcomeBackDue(input, today, welcomedFor);
+        if (backFrom) {
+          await AsyncStorage.setItem(WELCOMED_FOR_KEY, backFrom);
+          if (!freezeCelebratedRef.current) {
+            const next = prayerState.nextPrayer;
+            const time = next && prayerState.timings?.[next as keyof typeof prayerState.timings];
+            celebrate({
+              kind: 'welcomeBack',
+              streaksKept: Object.values(prayerState.streaks).some(n => n > 0),
+              nextPrayer: next,
+              nextTime: time ? formatTime12h(String(time)) : null,
+            });
+          }
+        }
+        const recap = recapDue(input, today, recapShown);
+        if (recap) {
+          await AsyncStorage.setItem(RECAP_SHOWN_KEY, recap.endKey);
+          // Straight after "welcome back", a recap of the week away would only sting.
+          if (!backFrom) {
+            celebrate({
+              kind: 'weekRecap',
+              recap,
+              bestStreak: Math.max(0, ...Object.values(prayerState.streaks)),
+              trees: Object.keys(gardenState.gardenData.plantedTrees).length,
+            });
+          }
+        }
+      } catch (e) {
+        console.error('Celebration check failed:', e);
+      }
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [appFullyReady, prayerState.stateLoaded, showOnboarding, showPreparing, prayerState.recordDay, monthlyFreezesCheckedFor, prayerState.missedPrayers.length]);
+
+  // Shows the next celebration once nothing else needs the screen.
+  const celebrationsBlocked = !appFullyReady || showOnboarding !== false || showPreparing || tutorial.active
+    || showChallengesModal || showShopModal || showPaywall || showRestModal || showHistoryModal
+    || showExpansionModal || showMultiplierModal || plantTarget !== null;
+  useEffect(() => {
+    if (celebration || celebrationsBlocked || celebrationQueue.length === 0) return;
+    const [first, ...rest] = celebrationQueue;
+    setCelebrationQueue(rest);
+    setCelebration({ item: first, id: Date.now() });
+  }, [celebration, celebrationsBlocked, celebrationQueue]);
+  const closeCelebration = useCallback(() => {
+    const kind = celebration?.item.kind;
+    setCelebration(null);
+    if (kind === 'streak' || kind === 'bonus') reviewPrompt.onHappyMoment('streak-milestone');
+  }, [celebration]);
 
   useEffect(() => {
     AsyncStorage.getItem('@GrowPray:onboardingComplete').then((val) => {
@@ -4396,17 +4376,8 @@ function AppInner() {
         onComplete={prayerState.hideRewardPopup}
       />
 
-      {/* Streak Milestone Celebration */}
-      <MilestoneModal
-        prayer={prayerState.milestonePopup.prayer}
-        streak={prayerState.milestonePopup.streak}
-        bonus={prayerState.milestonePopup.bonus}
-        visible={prayerState.milestonePopup.visible}
-        onClose={() => {
-          prayerState.hideMilestonePopup();
-          reviewPrompt.onHappyMoment('streak-milestone');
-        }}
-      />
+      {/* Celebrations: streaks, perfect days, bonus, trees, freezes, recap, welcome back */}
+      <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} />
       
       {/* Period Mode sheet */}
       <PeriodModeSheet

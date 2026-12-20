@@ -8,19 +8,15 @@ import {
   REST_PERIOD_STORAGE_KEY,
   REST_HISTORY_STORAGE_KEY,
 } from '../lib/prayerRecord';
+import { BONUS_TIERS } from '../lib/celebrations';
 
 // ─── Storage keys ───────────────────────────────────────────────────────────────
 const PERFECT_DAYS_KEY = '@GrowPray:perfectDays';
 const LAST_PERFECT_DATE_KEY = '@GrowPray:lastPerfectDate';
 
 // ─── Multiplier tiers ───────────────────────────────────────────────────────────
-const MULTIPLIER_TIERS = [
-  { minDays: 60, multiplier: 2.0 },
-  { minDays: 30, multiplier: 1.75 },
-  { minDays: 14, multiplier: 1.5 },
-  { minDays: 7, multiplier: 1.25 },
-  { minDays: 0, multiplier: 1.0 },
-];
+// Kept in lib/celebrations so the "bonus went up" screen reads the same table.
+const MULTIPLIER_TIERS = BONUS_TIERS;
 
 /**
  * Get the XP multiplier for a given number of consecutive perfect days.
@@ -60,8 +56,12 @@ export interface ConsistencyMultiplierResult {
   nextTier: { daysNeeded: number; nextMultiplier: number } | null;
   /** Whether data has been loaded from storage */
   loaded: boolean;
-  /** Call when all 5 prayers of a prayer day (a `toDateString()` string) are completed */
-  recordPerfectDay: (day: string) => Promise<void>;
+  /**
+   * Call when all 5 prayers of a prayer day (a `toDateString()` string) are completed.
+   * Resolves to the run before and after when the day is newly counted, or null
+   * when it had been counted already (so a reload never celebrates twice).
+   */
+  recordPerfectDay: (day: string) => Promise<{ before: number; after: number } | null>;
   /** Call when a prayer is missed (resets streak) */
   resetPerfectDays: () => Promise<void>;
   /** Call when a freeze covered the days before `day` - keeps the run alive without adding to it */
@@ -98,10 +98,11 @@ export function useConsistencyMultiplier(): ConsistencyMultiplierResult {
       AsyncStorage.getItem(REST_HISTORY_STORAGE_KEY),
     ]);
     const newDays = nextPerfectRun(perfectDays, lastCounted, day, restSpansFromStorage(restRaw, restHistoryRaw));
-    if (newDays === null) return; // this day has already been counted
+    if (newDays === null) return null; // this day has already been counted
     setPerfectDays(newDays);
     await AsyncStorage.setItem(PERFECT_DAYS_KEY, JSON.stringify(newDays));
     await AsyncStorage.setItem(LAST_PERFECT_DATE_KEY, day);
+    return { before: perfectDays, after: newDays };
   }, [perfectDays]);
 
   const resetPerfectDays = useCallback(async () => {
