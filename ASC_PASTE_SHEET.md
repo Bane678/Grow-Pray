@@ -144,23 +144,18 @@ muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habi
 | Support URL | `https://growpray.com/support.html` |
 | Marketing URL (optional) | `https://growpray.com` |
 
-## Version 1.0 — What's New in This Version
+## Version 1.0.1 — What's New in This Version
 ```
-Welcome to Grow Pray! 🌿
+• New: Period Mode. Sisters can pause for their period. Streaks are held, prayer reminders stop until it ends, and your garden does not fade.
+• New: log a prayer you made up later.
+• New day and night skies for your garden.
+• Four more hadith in the Hadith tab.
+• Isha logged after midnight now counts for the right day, and your day starts again at Fajr.
+• Changing city no longer clears the prayers you have logged.
+• Streak freezes now protect your XP bonus too.
+• Prayer times are steadier when you are offline.
 
-Your first release includes:
-• Track all 5 daily prayers with accurate times
-• Grow trees and expand your garden
-• Per-prayer streak tracking
-• Coin economy with Garden Shop
-• Weekly challenges
-• Streak freeze protection
-• Consistency multiplier rewards
-• Qibla compass, tasbih, duas & adhkar, and a daily reflection
-• Premium subscription option
-• Beautiful pixel-art garden with gesture controls
-
-JazakAllahu Khairan for downloading. May your garden flourish! 🤲
+JazakAllahu khairan for using Grow Pray. If something is not right, write to support@growpray.com.
 ```
 
 ## App Review Information → Notes

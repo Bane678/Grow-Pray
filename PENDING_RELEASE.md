@@ -1,53 +1,71 @@
-# Pending release
+# Release 1.0.1
 
-> **🟢 Shipped.** Grow Pray 1.0 is live on the App Store
-> (https://apps.apple.com/app/id6762623534) since 2026-11-23. The build notes below
-> are from an earlier build; nothing here is pending any more.
-> See the top of `REMAINING_BEFORE_SUBMISSION.md` for the launch state and what's
-> still open.
+**Where it stands (2026-12-20):** finished and checked on this computer. Not yet
+built, tested on an iPhone or sent to Apple. It is on the branch
+`fix/prayer-record-reliability`, which also holds the matching website pages.
 
-## In flight *(historical)*
+It must be a new build, not an over-the-air update, because the rating prompt
+needs a new native module.
 
-**iOS production build** `64fd249c-f79d-4020-92c0-9bf58696f4b1`
-https://expo.dev/accounts/bane678/projects/grow-pray/builds/64fd249c-f79d-4020-92c0-9bf58696f4b1
+**Deadline:** the two age rating questions must be answered by **15 January 2027**.
+Apple only lets you answer them while a new version is open, so this one is the chance.
 
-All 21 pending commits are pushed (`master` = `7a26c9e`) and included in this
-build. Version 1.0.0; the build number is auto-incremented by EAS
-(`autoIncrement: true`, `appVersionSource: "remote"`), so nothing in `app.json`
-needs bumping by hand.
+## 1. Build and send to TestFlight
 
-Once it finishes: `npx eas-cli@latest submit --platform ios --profile production`
+```powershell
+npx eas-cli@latest build --platform ios --profile production --auto-submit
+```
 
-## What's in it
+This does not put anything on the App Store. It only puts it in TestFlight.
 
-- Prayer alerts no longer drift (~2 min/day previously) - rolling 10-day window
-  of individually dated alarms instead of one repeating alarm.
-- Win-back notifications at day 4/8/15/30 so the app stops going silent.
-- Countdown no longer flashes "23h 59m" at prayer handover.
-- Upcoming prayer and countdown ring share one colour; urgent state when a
-  prayer window is closing.
-- Onboarding: localized currency, sapling planting payoff, user's name used,
-  Qur'an/hadith/annotation card, rebuilt plan selector.
-- New app icon (needed this native build - OTA cannot deliver icons).
-- Rest period no longer traps the user in Settings.
-- Tree swaps are instant; level-up FX only fires on real level-ups; error sound
-  on invalid drop.
+## 2. Test on the iPhone
 
-## Still blocked on Apple, not on us
+Install it from the TestFlight app over the top of the normal app. Do not delete
+the old app first, or the garden goes with it.
 
-- **Localized currency** keeps showing USD fallbacks until the subscription
-  products leave "Prepare for Submission" in App Store Connect. The code is
-  correct and resolves itself on the next app launch once approved. Apple
-  requires the first subscription group to be submitted with an app version -
-  this build is that opportunity.
-- **14-day trial** - App Store Connect intro offers still need changing from
-  1 week to 2 weeks on BOTH the monthly and yearly products, to match
-  `PREMIUM_PLANS.trialDays`. Do this before/with submission or the paywall
-  copy will not match what Apple charges.
+**Straight away**
 
-## Note
+- [ ] Open it. Your garden, coins, streaks and today's ticked prayers are all still there.
+- [ ] Settings, at the bottom: the version says **1.0.1**.
+- [ ] Look at the sky in the day and after Maghrib. Both should look sharp.
+- [ ] Log a prayer. Then in Settings change to a nearby city. The prayer is still ticked. Change it back.
+- [ ] Close the app fully, turn on Aeroplane Mode, open it. The prayer times match what they were before. Turn it off again.
 
-Existing TestFlight testers stay on the old build until they install this one.
-If you want the JS-only fixes to reach them sooner, an OTA to the production
-channel would do it: `npx eas-cli@latest update --branch production`. The icon
-still requires installing the new build.
+**Overnight (the most important one)**
+
+- [ ] Leave Isha until after midnight, then log it. It stays ticked, and no streak is lost.
+- [ ] Close and reopen before Fajr. Nothing changes and the XP bonus is the same.
+- [ ] Open after Fajr. All five are clear for the new day and your streaks are kept.
+- [ ] In History, that Isha is under the day before, not the new day.
+- [ ] The new day's reminders arrive.
+
+**Period Mode (takes a day)**
+
+- [ ] Settings, About You, Sister, Period Mode, 1 day. No prayer reminders arrive.
+- [ ] Do not open the app until it ends. A notice says "Your reminders are back", and the next prayer reminder arrives.
+- [ ] Open it. Streaks are unchanged.
+
+## 3. Submit in App Store Connect
+
+- [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
+- [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
+- [ ] Choose the new build (number 24 or higher).
+- [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
+- [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
+- [ ] Optional: add new screenshots showing the new skies.
+- [ ] Choose to release it **manually**, so the website can change at the same moment.
+- [ ] Submit for review.
+
+## 4. When Apple approves it
+
+- [ ] Release it.
+- [ ] Merge this branch into `master` and push. That updates growpray.com, the support page and the privacy policy. They describe Period Mode, so not before. Set the privacy policy's effective date to that day.
+- [ ] Posts `p07` and `p14` can go out. They were waiting for Period Mode.
+
+## Decision left open
+
+**A new phone starts with an empty garden.** The app's data is not part of the
+iPhone's iCloud backup. It can be, with one setting that needs a new build. The
+catch is that prayer history and Period Mode dates would then be in the person's
+own iCloud backup, so the support page and privacy policy would have to say so.
+Left as it is for now.

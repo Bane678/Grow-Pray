@@ -77,14 +77,20 @@ const ALL_STORAGE_KEYS = [
   '@GrowPray:perfectDays',
   '@GrowPray:lastPerfectDate',
   '@GrowPray:weeklyChallenges',
+  '@GrowPray:challenges_v2',
+  '@GrowPray:boostInventory',
+  '@GrowPray:activeBoost',
   '@GrowPray:notificationsEnabled',
   '@GrowPray:premiumStatus',
   '@GrowPray:prayerHistory',
+  '@GrowPray:prayerTimingLog',
+  '@GrowPray:fajrResetDate',
   '@GrowPray:madhab',
   '@GrowPray:calcMethod',
+  '@GrowPray:lastAutoMethod',
 ];
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const SUPPORT_EMAIL = 'support@growpray.com';
 // Point straight at the canonical HTTPS host. The old github.io URL 301s to
 // http://growpray.com, downgrading the connection on the way.
