@@ -49,7 +49,7 @@ the old app first, or the garden goes with it.
 
 - [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
 - [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
-- [ ] Choose the new build (number 24 or higher).
+- [ ] Choose the new build (number 25 or higher; 24 failed and never reached Apple).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
 - [ ] Optional: add new screenshots showing the new skies.
