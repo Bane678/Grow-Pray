@@ -4117,6 +4117,7 @@ function AppInner() {
             onRestore={premium.restorePurchases}
             onHappyMoment={reviewPrompt.onHappyMoment}
             prices={premium.prices}
+            trialEligible={premium.trialEligible}
           />
         <PrayerIconsPrerender />
         <LoadingOverlay
@@ -4377,7 +4378,7 @@ function AppInner() {
       />
 
       {/* Celebrations: streaks, perfect days, bonus, trees, freezes, recap, welcome back */}
-      <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} />
+      <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} isDay={isDay} />
       
       {/* Period Mode sheet */}
       <PeriodModeSheet
@@ -4971,6 +4972,7 @@ function AppInner() {
         onRestore={premium.restorePurchases}
         triggerReason={paywallReason}
         prices={premium.prices}
+        trialEligible={premium.trialEligible}
       />
 
       {/* Qibla compass - full-screen surface; unmounts on close so the magnetometer stops */}

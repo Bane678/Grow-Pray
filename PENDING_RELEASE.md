@@ -53,6 +53,16 @@ the old app first, or the garden goes with it.
 - [ ] After a whole day without opening the app, "Welcome back" greets you with your next prayer.
 - [ ] Each screen's button only works once it has appeared, and only one screen shows at a time.
 - [ ] With Reduce Motion on, the screens open already finished, with nothing moving.
+- [ ] In the daytime the screens show the blue sky behind them; after sunset, the starry sky.
+
+**The new paywall**
+
+- [ ] Settings, Grow Pray Premium. The paywall shows the three trees on the hill with fireflies twinkling, then the three things you get, then Today, Day 12 and Day 14.
+- [ ] Day 14 says "Cancel any time before" a date 14 days from today.
+- [ ] Tap Monthly: the line under the button changes to the monthly price. Tap Yearly again.
+- [ ] The cross at the top right closes it. Restore purchases, Terms and Privacy all work.
+- [ ] Try to plant a Premium tree: the paywall opens with one line saying why.
+- [ ] (Only if you start a trial on a test account) Two days before it ends, a reminder notification arrives.
 
 **Overnight (the most important one)**
 

@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Platform } from 'react-native';
-import Purchases from 'react-native-purchases';
+import Purchases, { INTRO_ELIGIBILITY_STATUS } from 'react-native-purchases';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { track } from './analytics';
+import { syncTrialReminder } from './trialReminder';
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -66,6 +67,8 @@ export const PREMIUM_LIMITS = {
 // currency, so it is always preferred and the constants are used only until the
 // fetch lands (or if it fails offline).
 
+export interface TrialEligibility { monthly: boolean; yearly: boolean }
+
 export interface LocalizedPrices {
   monthly: string;
   yearly: string;
@@ -111,6 +114,7 @@ export interface PremiumState {
   limits: typeof FREE_LIMITS | typeof PREMIUM_LIMITS;
   /** Prices in the user's own App Store currency. Falls back to USD until loaded. */
   prices: LocalizedPrices;
+  trialEligible: TrialEligibility;
   // Actions
   purchaseMonthly: () => Promise<boolean>;
   purchaseYearly: () => Promise<boolean>;
@@ -128,6 +132,10 @@ export function usePremium(): PremiumState {
   const [expirationDate, setExpirationDate] = useState<string | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [prices, setPrices] = useState<LocalizedPrices>(FALLBACK_PRICES);
+  // Whether the store will actually give this person a free trial on each plan.
+  // Someone who has had one before is not offered another, and the paywall must
+  // not promise "nothing to pay today" to them. Unknown counts as eligible.
+  const [trialEligible, setTrialEligible] = useState<TrialEligibility>({ monthly: true, yearly: true });
 
   // Configure RevenueCat SDK and check existing entitlement on mount
   useEffect(() => {
@@ -139,6 +147,7 @@ export function usePremium(): PremiumState {
       }
       Purchases.getCustomerInfo().then((info) => {
         const active = info.entitlements.active[ENTITLEMENT_ID];
+        syncTrialReminder(active);
         if (active) {
           setIsPremium(true);
           setExpirationDate(active.expirationDate ?? null);
@@ -196,6 +205,21 @@ export function usePremium(): PremiumState {
     return () => { cancelled = true; };
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    const ids = [PREMIUM_PLANS.monthly.id, PREMIUM_PLANS.yearly.id];
+    Purchases.checkTrialOrIntroductoryPriceEligibility(ids).then((map) => {
+      if (cancelled) return;
+      const offered = (id: string) => {
+        const st = map[id]?.status;
+        return st !== INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_INELIGIBLE
+          && st !== INTRO_ELIGIBILITY_STATUS.INTRO_ELIGIBILITY_STATUS_NO_INTRO_OFFER_EXISTS;
+      };
+      setTrialEligible({ monthly: offered(PREMIUM_PLANS.monthly.id), yearly: offered(PREMIUM_PLANS.yearly.id) });
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
   // Dev-only: restore a persisted debug-premium grant so it survives reloads.
   // Applied on top of the RevenueCat check (only ever turns premium ON).
   useEffect(() => {
@@ -226,6 +250,7 @@ export function usePremium(): PremiumState {
 
       const { customerInfo } = await Purchases.purchasePackage(pkg);
       const active = customerInfo.entitlements.active[ENTITLEMENT_ID];
+      syncTrialReminder(active);
       if (active) {
         setIsPremium(true);
         setExpirationDate(active.expirationDate ?? null);
@@ -293,6 +318,7 @@ export function usePremium(): PremiumState {
     try {
       const info = await Purchases.restorePurchases();
       const active = info.entitlements.active[ENTITLEMENT_ID];
+      syncTrialReminder(active);
       if (active) {
         setIsPremium(true);
         setExpirationDate(active.expirationDate ?? null);
@@ -325,6 +351,7 @@ export function usePremium(): PremiumState {
     planId,
     limits,
     prices,
+    trialEligible,
     purchaseMonthly,
     purchaseYearly,
     purchaseCoins,

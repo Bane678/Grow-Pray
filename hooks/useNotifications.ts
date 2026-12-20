@@ -584,7 +584,8 @@ export function useNotifications(
       // reflection reminder are scheduled elsewhere and are NOT rebuilt below,
       // so cancelling them here deletes them for good: the reflection reminder
       // used to vanish the first time a prayer was logged after switching it on.
-      const KEEP_TYPES = ['decay-warning', 'decay-critical', 'reflection'];
+      // The trial reminder (hooks/trialReminder) is set from the store, not here.
+      const KEEP_TYPES = ['decay-warning', 'decay-critical', 'reflection', 'trial-reminder'];
       const scheduled = await Notifications.getAllScheduledNotificationsAsync();
       await Promise.all(
         scheduled

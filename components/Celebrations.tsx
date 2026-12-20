@@ -17,7 +17,7 @@ import {
   AccessibilityInfo, Animated, Easing, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, View,
   useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONTS } from '../theme/typography';
@@ -61,6 +61,14 @@ const PRAYER_ART: Record<string, ImageSourcePropType> = {
   Isha: require('../assets/Garden Assets/Icons/Isha.png'),
 };
 const TILE = require('../assets/Garden Assets/Ground Tiles/Tile_Recovered.png');
+// The same two skies as the garden behind, so a celebration feels like part of
+// the user's day rather than a dark page dropped over it.
+const DAY_SKY = require('../assets/Garden Assets/Icons/Daytime_Sky.jpg');
+const NIGHT_SKY = require('../assets/Garden Assets/Icons/Starry_Night_Sky.jpg');
+
+/** True while the sun is up where the user is; set by the host from the garden's own clock. */
+const DayContext = React.createContext(false);
+const useDay = () => React.useContext(DayContext);
 // The tile picture is 1456 x 720; the middle of its grassy top face, as fractions.
 const TILE_RATIO = 720 / 1456;
 const TILE_FACE = { x: 0.4997, y: 0.457 };
@@ -268,29 +276,30 @@ function seeded(seed: number) {
 
 // ─── Shared pieces ───────────────────────────────────────────────────────────
 
-function Backdrop({ glow, glowY = 0.3, stars = 24, starsTo = 0.6, clock }: {
-  glow: string; glowY?: number; stars?: number; starsTo?: number; clock: Animated.Value;
-}) {
+function Backdrop({ glow, glowY = 0.3, clock }: { glow: string; glowY?: number; clock: Animated.Value }) {
   const { width, height } = useWindowDimensions();
-  const dots = useMemo(() => {
-    const r = seeded(7);
-    return Array.from({ length: stars }, () => ({ x: r() * width, y: (0.07 + r() * (starsTo - 0.07)) * height, s: r() < 0.2 ? 3 : 2, o: 0.3 + r() * 0.5 }));
-  }, [width, height]);
+  const day = useDay();
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { opacity: curve(clock, 0, 0.35, 0, 1) }]} pointerEvents="none">
+      <Image source={day ? DAY_SKY : NIGHT_SKY} style={{ position: 'absolute', left: 0, top: 0, width, height }} resizeMode="cover" />
       <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
         <Defs>
-          <RadialGradient id="g" cx="50%" cy={`${glowY * 100}%`} rx="85%" ry="55%" fx="50%" fy={`${glowY * 100}%`}>
-            <Stop offset="0" stopColor={glow} stopOpacity="1" />
-            <Stop offset="0.6" stopColor={C.navy} stopOpacity="1" />
-            <Stop offset="1" stopColor={C.navy} stopOpacity="1" />
+          {/* By night the screen's own colour glows behind the moment; by day, soft sunlight. */}
+          <RadialGradient id="g" cx="50%" cy={`${glowY * 100}%`} rx="80%" ry="45%" fx="50%" fy={`${glowY * 100}%`}>
+            <Stop offset="0" stopColor={day ? '#fffaf0' : glow} stopOpacity={day ? 0.34 : 0.85} />
+            <Stop offset="1" stopColor={day ? '#fffaf0' : glow} stopOpacity="0" />
           </RadialGradient>
+          {/* As on the garden: a little shade under the clock, and behind the buttons. */}
+          <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#0a1226" stopOpacity={day ? 0.5 : 0.3} />
+            <Stop offset="0.2" stopColor="#0a1226" stopOpacity="0" />
+            <Stop offset="0.72" stopColor="#0a1226" stopOpacity="0" />
+            <Stop offset="1" stopColor="#0a1226" stopOpacity={day ? 0.32 : 0.25} />
+          </LinearGradient>
         </Defs>
         <Rect x="0" y="0" width={width} height={height} fill="url(#g)" />
+        <Rect x="0" y="0" width={width} height={height} fill="url(#shade)" />
       </Svg>
-      {dots.map((d, i) => (
-        <View key={i} style={{ position: 'absolute', left: d.x, top: d.y, width: d.s, height: d.s, borderRadius: 2, backgroundColor: '#fff', opacity: d.o }} />
-      ))}
     </Animated.View>
   );
 }
@@ -375,6 +384,7 @@ function Button({ label, onPress, ready, style, textStyle, clock, t0 }: {
   label: string; onPress: () => void; ready: boolean; clock: Animated.Value; t0: number;
   style?: StyleProp<ViewStyle>; textStyle?: object;
 }) {
+  const s = useS();
   return (
     <Animated.View style={rise(clock, t0, 0.45, 20)} pointerEvents={ready ? 'auto' : 'none'}>
       <Tap accessibilityRole="button" onPress={onPress} style={[s.cta, style]} pressedStyle={{ opacity: 0.82, transform: [{ scale: 0.98 }] }}>
@@ -385,6 +395,7 @@ function Button({ label, onPress, ready, style, textStyle, clock, t0 }: {
 }
 
 function CoinPill({ coins, t0, clock, reduce }: { coins: number; t0: number; clock: Animated.Value; reduce: boolean | null }) {
+  const s = useS();
   const n = useCount(0, coins, t0 + 0.1, 0.6, reduce);
   return (
     <Animated.View style={[s.pill, { opacity: curve(clock, t0, t0 + 0.15, 0, 1), transform: [{ scale: curve(clock, t0, t0 + 0.5, 0.6, 1, back()) }] }]}>
@@ -439,6 +450,7 @@ function Planted({ source, foot, visibleHeight, style }: {
 // ─── 1. Streak milestone ─────────────────────────────────────────────────────
 
 function StreakScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'streak' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(4);
   const { width } = useWindowDimensions();
   const ready = useReady(3.2, reduce);
@@ -508,6 +520,7 @@ function StreakScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'streak'
 // ─── 2. Perfect day ──────────────────────────────────────────────────────────
 
 function PerfectDayScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'perfectDay' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(4.2);
   const { width } = useWindowDimensions();
   const T0 = 0.45, GAP = 0.34, TB = T0 + GAP * 5;
@@ -577,6 +590,7 @@ function PerfectDayScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'per
 // ─── 3. The bonus goes up ────────────────────────────────────────────────────
 
 function BonusScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'bonus' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(3.6);
   const { width, height } = useWindowDimensions();
   const ready = useReady(2.8, reduce);
@@ -613,12 +627,12 @@ function BonusScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'bonus' }
             ],
           }} />
         </View>
-        <Animated.Text style={[s.bigNumber, { color: C.ink, fontSize: 92 }, {
+        <Animated.Text style={[s.bigNumber, NO_SHADE, { color: C.ink, fontSize: 92 }, {
           opacity: curve(clock, 0.85, 1.05, 0, 1),
           transform: [{ scale: curve(clock, 1.75, 2.1, 1, 1, k => 1 + 0.12 * bump(k)) }],
         }]}>{formatMultiplier(Math.round(shown * 100) / 100)}</Animated.Text>
-        <Animated.Text accessibilityRole="header" style={[s.title, { color: C.ink }, rise(clock, 1.6)]}>Your bonus went up</Animated.Text>
-        <Animated.Text style={[s.sub, { color: '#4a3a1e', marginTop: 8 }, rise(clock, 1.75)]}>
+        <Animated.Text accessibilityRole="header" style={[s.title, NO_SHADE, { color: C.ink }, rise(clock, 1.6)]}>Your bonus went up</Animated.Text>
+        <Animated.Text style={[s.sub, NO_SHADE, { color: '#4a3a1e', marginTop: 8 }, rise(clock, 1.75)]}>
           {c.days} perfect days in a row, so every prayer now earns{' '}
           <Text style={{ color: C.ink, fontWeight: '700' }}>{formatMultiplier(c.multiplier)} XP</Text>.
         </Animated.Text>
@@ -643,6 +657,7 @@ function BonusScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'bonus' }
 // ─── 4. A tree flourishes ────────────────────────────────────────────────────
 
 function FlourishedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'flourished' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(4.2);
   const { width } = useWindowDimensions();
   const T = [0.45, 1.15, 1.8, 2.45], TB = T[3];
@@ -723,6 +738,7 @@ function FlourishedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'flo
 // ─── 5. Streak saved ─────────────────────────────────────────────────────────
 
 function FreezeSavedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'freezeSaved' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(1.6);
   const ready = useReady(0.9, reduce);
   const float = useLoop(4000, reduce);
@@ -806,10 +822,15 @@ function shareTools() {
 }
 
 function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'weekRecap' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(1.8);
   const ready = useReady(1.0, reduce);
   const shotRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
+  const day = useDay();
+  const win = useWindowDimensions();
+  // Where the picture sits on screen while it is being taken, so the sky inside it lines up.
+  const [shotAt, setShotAt] = useState<{ x: number; y: number } | null>(null);
   const r = c.recap;
   const used = new Set<DayMark>();
   r.days.forEach(d => PRAYERS.forEach(p => used.add(d.marks[p])));
@@ -822,18 +843,25 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
     setSharing(true);
     try {
       if (!(await tools.Sharing.isAvailableAsync())) return;
+      const at = await new Promise<{ x: number; y: number }>(res => {
+        if (!shotRef.current) return res({ x: 0, y: 0 });
+        shotRef.current.measureInWindow((x, y) => res({ x, y }));
+      });
+      setShotAt(at);
+      await new Promise(res => setTimeout(res, 120));
       const uri = await tools.capture(shotRef, { format: 'png', quality: 1, result: 'tmpfile' });
       await tools.Sharing.shareAsync(uri, { mimeType: 'image/png', dialogTitle: 'Share my week', UTI: 'public.png' });
     } catch {
       // Sharing is a nicety: never interrupt with an error.
     } finally {
+      setShotAt(null);
       setSharing(false);
     }
   };
 
   return (
     <>
-      <Backdrop clock={clock} glow="#26294a" glowY={0.18} starsTo={0.3} />
+      <Backdrop clock={clock} glow="#26294a" glowY={0.18} />
       <Layout scroll buttons={<>
         {!!shareTools() && (
           <Animated.View style={rise(clock, 1.0, 0.4, 10)} pointerEvents={ready ? 'auto' : 'none'}>
@@ -844,7 +872,11 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
         )}
         <Button label="Keep growing" onPress={onClose} ready={ready} clock={clock} t0={1.0} />
       </>}>
-        <View ref={shotRef} collapsable={false} style={{ backgroundColor: C.navy, paddingVertical: 10 }}>
+        <View ref={shotRef} collapsable={false} style={{ paddingVertical: 10, overflow: 'hidden' }}>
+          {shotAt && (
+            <Image source={day ? DAY_SKY : NIGHT_SKY} resizeMode="cover"
+              style={{ position: 'absolute', left: -shotAt.x, top: -shotAt.y, width: win.width, height: win.height }} />
+          )}
           <Animated.Text style={[s.kicker, rise(clock, 0.1)]}>YOUR WEEK · {weekRange(r).toUpperCase()}</Animated.Text>
           <Animated.Text accessibilityRole="header" style={[s.title, { marginTop: 4 }, rise(clock, 0.15)]}>{recapTitle(r)}</Animated.Text>
           <Animated.View style={[{ alignItems: 'center', marginTop: 10 }, rise(clock, 0.25)]}>
@@ -896,6 +928,7 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
 }
 
 function Stat({ icon, value, label }: { icon: ImageSourcePropType; value: number; label: string }) {
+  const s = useS();
   return (
     <View style={s.stat}>
       <Image source={icon} style={{ width: 26, height: 26, borderRadius: 6 }} />
@@ -908,6 +941,7 @@ function Stat({ icon, value, label }: { icon: ImageSourcePropType; value: number
 // ─── 7. Welcome back ─────────────────────────────────────────────────────────
 
 function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'welcomeBack' }>; onClose: () => void }) {
+  const s = useS();
   const { clock, reduce } = useClock(2);
   const { width } = useWindowDimensions();
   const ready = useReady(1.1, reduce);
@@ -958,7 +992,8 @@ function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'we
  * Shows one celebration full screen. `id` changes for every new one, so each
  * screen starts its animation from the beginning.
  */
-export function CelebrationHost({ item, id, onClose }: { item: Celebration | null; id: number; onClose: () => void }) {
+export function CelebrationHost({ item, id, onClose, isDay = false }: { item: Celebration | null; id: number; onClose: () => void; isDay?: boolean }) {
+  const s = isDay ? STYLES.day : STYLES.night;
   const screen = (() => {
     if (!item) return null;
     switch (item.kind) {
@@ -973,29 +1008,42 @@ export function CelebrationHost({ item, id, onClose }: { item: Celebration | nul
   })();
   return (
     <Modal visible={!!item} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <View style={s.root} accessibilityViewIsModal>{screen}</View>
+      <DayContext.Provider value={isDay}>
+        <View style={s.root} accessibilityViewIsModal>{screen}</View>
+      </DayContext.Provider>
     </Modal>
   );
 }
 
 // ─── Styles ──────────────────────────────────────────────────────────────────
 
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: C.navy },
-  title: { fontFamily: FONTS.display, fontSize: 30, lineHeight: 36, color: C.title, textAlign: 'center', letterSpacing: -0.3, marginHorizontal: 24 },
-  sub: { fontSize: 15, lineHeight: 21, color: C.sub, textAlign: 'center', marginHorizontal: 32 },
-  bigNumber: { fontFamily: FONTS.display, fontSize: 104, textAlign: 'center', letterSpacing: -2 },
+// Day text sits straight on a bright sky, so it is white with a soft shadow, and
+// cards turn to dark glass, as on the garden screen. Night keeps the solid colours.
+const SHADE = { textShadowColor: 'rgba(6,16,40,0.55)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 8 };
+const GLASS = { backgroundColor: 'rgba(12,20,44,0.6)', borderColor: 'rgba(255,255,255,0.16)' };
+const NO_SHADE = { textShadowColor: 'transparent', textShadowRadius: 0 };
+
+function makeStyles(day: boolean) {
+  const sh = day ? SHADE : {};
+  const glass = day ? GLASS : {};
+  const onSky = (night: string, dayColour = 'rgba(255,255,255,0.92)') => (day ? { color: dayColour, ...SHADE } : { color: night });
+  return StyleSheet.create({
+  root: { flex: 1, backgroundColor: day ? '#5d9be6' : C.navy },
+  title: { ...onSky(C.title, '#ffffff'), fontFamily: FONTS.display, fontSize: 30, lineHeight: 36, textAlign: 'center', letterSpacing: -0.3, marginHorizontal: 24 },
+  sub: { ...onSky(C.sub, 'rgba(255,255,255,0.95)'), fontSize: 15, lineHeight: 21, textAlign: 'center', marginHorizontal: 32 },
+  bigNumber: { ...sh, fontFamily: FONTS.display, fontSize: 104, textAlign: 'center', letterSpacing: -2 },
   cta: { height: 54, borderRadius: 27, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' },
   ctaText: { color: C.ink, fontWeight: '600', fontSize: 17 },
   secondary: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  secondaryText: { color: '#c9ced9', fontWeight: '600', fontSize: 16 },
+  secondaryText: { ...onSky('#c9ced9', '#ffffff'), fontWeight: '600', fontSize: 16 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingLeft: 8, paddingRight: 16, borderRadius: 20,
     backgroundColor: 'rgba(243,196,113,0.12)', borderWidth: 1, borderColor: 'rgba(243,196,113,0.28)',
+    ...(day ? { backgroundColor: 'rgba(12,20,44,0.55)', borderColor: 'rgba(243,196,113,0.5)' } : {}),
   },
   pillIcon: { width: 26, height: 26 },
   pillText: { color: C.gold, fontWeight: '600', fontSize: 16 },
-  track: { position: 'absolute', top: 21, height: 6, borderRadius: 3, backgroundColor: '#262f4a' },
+  track: { position: 'absolute', top: 21, height: 6, borderRadius: 3, backgroundColor: day ? 'rgba(12,20,44,0.45)' : '#262f4a' },
   trackFill: { position: 'absolute', top: 21, height: 6, borderRadius: 3, backgroundColor: C.ember },
   node: {
     position: 'absolute', top: 0, width: 48, height: 48, borderRadius: 14, backgroundColor: '#1c2440',
@@ -1004,15 +1052,15 @@ const s = StyleSheet.create({
   nodeDone: { borderColor: C.ember, backgroundColor: '#3b2a2a' },
   nodeNow: { borderRadius: 12, backgroundColor: '#3b2a2a', borderWidth: 2, borderColor: '#ff8a3d', alignItems: 'center', justifyContent: 'center', margin: -2 },
   nodeText: { color: C.muted, fontWeight: '600', fontSize: 16 },
-  nodeCap: { position: 'absolute', top: 56, width: 80, textAlign: 'center', fontSize: 12, color: C.muted },
+  nodeCap: { position: 'absolute', top: 56, width: 80, textAlign: 'center', fontSize: 12, ...onSky(C.muted) },
   prayerTile: { width: 62, height: 62, borderRadius: 17, overflow: 'hidden', backgroundColor: '#1c2440' },
   check: {
     position: 'absolute', right: -6, bottom: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: C.green,
     borderWidth: 2.5, borderColor: C.navy, alignItems: 'center', justifyContent: 'center',
   },
   checkMark: { color: '#fff', fontSize: 12, fontWeight: '800', marginTop: -1 },
-  prayerName: { marginTop: 10, fontSize: 11, fontWeight: '700', letterSpacing: 0.4, color: C.text },
-  card: { marginHorizontal: 24, borderRadius: 20, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, padding: 16, paddingHorizontal: 18 },
+  prayerName: { marginTop: 10, fontSize: 11, fontWeight: '700', letterSpacing: 0.4, ...onSky(C.text, '#ffffff') },
+  card: { marginHorizontal: 24, borderRadius: 20, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, padding: 16, paddingHorizontal: 18, ...glass },
   cardRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   cardLabel: { color: C.text, fontWeight: '600', fontSize: 15 },
   cardNumber: { fontFamily: FONTS.display, fontSize: 34, lineHeight: 38, color: C.gold },
@@ -1023,23 +1071,23 @@ const s = StyleSheet.create({
   tierOn: { backgroundColor: C.ink, borderColor: C.ink },
   tierValue: { fontFamily: FONTS.display, fontSize: 19, color: 'rgba(20,24,42,0.55)' },
   tierDays: { fontSize: 11, fontWeight: '700', marginTop: 2, color: 'rgba(20,24,42,0.55)' },
-  stepDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#2a3452', overflow: 'hidden' },
+  stepDot: { width: 9, height: 9, borderRadius: 5, backgroundColor: day ? 'rgba(12,20,44,0.4)' : '#2a3452', overflow: 'hidden' },
   stepDotOn: { backgroundColor: '#9fd27a' },
-  stepLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3, color: '#59627b', textAlign: 'center' },
-  stepLabelOn: { color: '#cfe8b4' },
+  stepLabel: { fontSize: 11, fontWeight: '600', letterSpacing: 0.3, ...onSky('#59627b', 'rgba(255,255,255,0.6)'), textAlign: 'center' },
+  stepLabelOn: { color: day ? '#f4ffe8' : '#cfe8b4' },
   chip: {
     flexDirection: 'row', alignSelf: 'center', alignItems: 'center', gap: 7, marginTop: 22, height: 34, paddingLeft: 8, paddingRight: 14,
-    borderRadius: 17, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine,
+    borderRadius: 17, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, ...glass,
   },
   chipText: { color: '#dfe3ec', fontSize: 14, fontWeight: '600' },
   freezeBox: { width: 58, height: 58, borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  caption: { marginTop: 12, textAlign: 'center', fontSize: 13, color: '#8ea0bd', marginHorizontal: 24 },
-  streakNumber: { fontFamily: FONTS.display, fontSize: 21, color: C.ember },
-  streakLabel: { fontSize: 11, fontWeight: '600', color: C.muted, letterSpacing: 0.3, marginTop: 2 },
-  kicker: { textAlign: 'center', fontSize: 13, fontWeight: '700', letterSpacing: 1, color: C.peach },
-  recapNumber: { fontFamily: FONTS.display, fontSize: 62, lineHeight: 68, color: C.gold },
-  recapOf: { fontFamily: FONTS.display, fontSize: 28, color: C.sub },
-  recapLabel: { fontSize: 16, color: C.sub, marginTop: 2 },
+  caption: { marginTop: 12, textAlign: 'center', fontSize: 13, ...onSky('#8ea0bd'), marginHorizontal: 24 },
+  streakNumber: { ...sh, fontFamily: FONTS.display, fontSize: 21, color: C.ember },
+  streakLabel: { fontSize: 11, fontWeight: '600', ...onSky(C.muted, 'rgba(255,255,255,0.85)'), letterSpacing: 0.3, marginTop: 2 },
+  kicker: { textAlign: 'center', fontSize: 13, fontWeight: '700', letterSpacing: 1, ...onSky(C.peach, '#ffe7c4') },
+  recapNumber: { ...sh, fontFamily: FONTS.display, fontSize: 62, lineHeight: 68, color: C.gold },
+  recapOf: { fontFamily: FONTS.display, fontSize: 28, color: day ? 'rgba(255,255,255,0.92)' : C.sub },
+  recapLabel: { fontSize: 16, ...onSky(C.sub), marginTop: 2 },
   gridRow: { flexDirection: 'row', alignItems: 'center', height: 28 },
   gridName: { width: 64, fontSize: 12, fontWeight: '600', color: '#98a1b5' },
   gridLetter: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '600', color: '#6c7590' },
@@ -1049,19 +1097,22 @@ const s = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendDot: { width: 9, height: 9, borderRadius: 5 },
   legendText: { fontSize: 11, color: C.muted },
-  stat: { flex: 1, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
+  stat: { flex: 1, borderRadius: 16, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center', ...glass },
   statValue: { fontFamily: FONTS.display, fontSize: 20, color: C.text, marginTop: 4 },
   statLabel: { fontSize: 11, color: '#98a1b5', textAlign: 'center' },
   best: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 24, marginTop: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: 10,
-    borderRadius: 14, backgroundColor: 'rgba(232,168,124,0.12)',
+    borderRadius: 14, backgroundColor: day ? 'rgba(12,20,44,0.55)' : 'rgba(232,168,124,0.12)',
   },
   bestText: { flex: 1, fontSize: 14, color: C.text, lineHeight: 19 },
-  brand: { textAlign: 'center', marginTop: 12, fontFamily: FONTS.display, fontSize: 13, color: 'rgba(255,255,255,0.28)' },
+  brand: { textAlign: 'center', marginTop: 12, fontFamily: FONTS.display, fontSize: 13, ...onSky('rgba(255,255,255,0.28)', 'rgba(255,255,255,0.75)') },
   nextCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 24, marginTop: 28, height: 70, paddingHorizontal: 14,
-    borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine,
+    borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.cardLine, ...glass,
   },
   nextTitle: { color: C.text, fontWeight: '600', fontSize: 16 },
   nextSub: { color: '#98a1b5', fontSize: 13, marginTop: 2 },
-});
+  });
+}
+const STYLES = { night: makeStyles(false), day: makeStyles(true) };
+const useS = () => (useDay() ? STYLES.day : STYLES.night);

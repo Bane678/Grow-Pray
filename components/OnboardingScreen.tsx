@@ -22,7 +22,7 @@ import * as Notifications from 'expo-notifications';
 import * as Haptics from 'expo-haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { PREMIUM_PLANS, FREE_LIMITS, PREMIUM_LIMITS, type LocalizedPrices } from '../hooks/usePremium';
+import { PREMIUM_PLANS, FREE_LIMITS, PREMIUM_LIMITS, type LocalizedPrices, type TrialEligibility } from '../hooks/usePremium';
 import { usePrayerTimes, Timings } from '../hooks/usePrayerTimes';
 import { track } from '../hooks/analytics';
 import { type ReviewMoment } from '../lib/reviewPrompt';
@@ -31,7 +31,7 @@ import { openPrayerWindow } from '../lib/prayerCalc';
 import { PeriodMoon, PERIOD } from './PeriodMode';
 import { FONTS } from '../theme/typography';
 import { GardenGrowthPreview } from './GardenGrowthPreview';
-import { GardenScaleShowcase } from './GardenScaleShowcase';
+import { PremiumOffer } from './PremiumOffer';
 import { NiyyahPlanting, PlantedTile, Seed } from './NiyyahPlanting';
 
 // Guideline 3.1.2: every screen that sells an auto-renewing subscription has to
@@ -100,6 +100,8 @@ type OnboardingScreenProps = {
    * rendered standalone; falls back to the USD constants in PREMIUM_PLANS.
    */
   prices?: LocalizedPrices;
+  /** Whether the store offers this person a free trial on each plan. */
+  trialEligible?: TrialEligibility;
 };
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
@@ -513,7 +515,7 @@ function nextPrayerOf(timings: Timings): { name: PrayerName; time: string; tomor
   return { name: 'Fajr', time: timings.Fajr, tomorrow: true };
 }
 
-export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly, onPurchaseYearly, onRestore, onHappyMoment, prices: pricesProp }: OnboardingScreenProps) {
+export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly, onPurchaseYearly, onRestore, onHappyMoment, prices: pricesProp, trialEligible }: OnboardingScreenProps) {
   // USD constants are the last resort - used only if the store lookup hasn't
   // landed yet or the component is rendered without the prop.
   const prices: LocalizedPrices = pricesProp ?? {
@@ -534,6 +536,8 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   const [notifDenied, setNotifDenied] = useState(false);
   const [insightCard, setInsightCard] = useState<InsightCard | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly'>('yearly');
+  // Someone who has had a free trial before is not offered another by the store.
+  const trialOffered = trialEligible ? trialEligible[selectedPlan] : true;
   const [purchasing, setPurchasing] = useState(false);
   const [restoring, setRestoring] = useState(false);
   // New-flow state: location grant (drives the live-times payoff), the planted
@@ -1479,159 +1483,23 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
     }
 
     if (currentStep.kind === 'paywall') {
-      const trialDays = PREMIUM_PLANS.yearly.trialDays;
-      // Deliberately compact: everything must fit one screen with no scrolling.
-      // Scrolling a paywall buries the CTA and kills conversion.
+      // The same offer as the in-app paywall (components/PremiumOffer), framed
+      // as a card. The decline is a visible button, not a buried link: in this
+      // category a findable exit IS the brand.
       return (
-        <View style={nstyles.paywallCompact}>
-          {/* Hero - the garden growing, small to flourishing. Swap in real
-              screenshots via GARDEN_STAGES in components/GardenScaleShowcase.tsx */}
-          {/* Trimmed from 0.19 to offset the taller stacked plan rows below and
-              keep the whole page on one screen. */}
-          <GardenScaleShowcase height={SCREEN_HEIGHT * 0.165} />
-
-          {/* Title - references the garden (a game object), never the niyyah */}
-          <Text style={nstyles.paywallTitleTight}>Help it flourish.</Text>
-
-          {/* Free vs premium, side by side.
-              This screen used to state the two halves separately - a bordered
-              "yours free" strip, then a detached list of premium perks - which
-              left the reader to hold one in their head while reading the other
-              and work out the difference themselves. Nobody does that on a
-              paywall. Putting both in one row per feature makes the gap the
-              thing you actually see, and it is the gap that sells.
-
-              Five rows, not nine: the in-app paywall carries the full table,
-              but this one has to share a single unscrolled screen with the
-              hero, the plans and the CTA. Every value below is the real gate -
-              FREE_LIMITS / PREMIUM_LIMITS and the premiumOnly tree flags. */}
-          <View style={nstyles.cmpTable}>
-            <View style={nstyles.cmpHeadRow}>
-              <View style={{ flex: 1 }} />
-              <Text style={nstyles.cmpHeadFree}>FREE</Text>
-              <Text style={nstyles.cmpHeadPrem}>PREMIUM</Text>
-            </View>
-            {[
-              { label: 'Garden size',      free: `${FREE_LIMITS.maxGridSize}×${FREE_LIMITS.maxGridSize}`, prem: 'Unlimited' },
-              { label: 'Coin earning',     free: '1×',          prem: `${PREMIUM_LIMITS.coinMultiplier}×` },
-              { label: 'Premium trees',    free: 'Locked',      prem: 'Unlocked' },
-              { label: 'Streak freezes',   free: 'None',        prem: `${PREMIUM_LIMITS.monthlyFreeFreezes} / month` },
-              { label: 'Insights & notes', free: 'Locked',      prem: 'Unlocked' },
-            ].map((r, i, arr) => (
-              <View key={r.label} style={[nstyles.cmpRow, i === arr.length - 1 && nstyles.cmpRowLast]}>
-                <Text style={nstyles.cmpFeature} numberOfLines={1}>{r.label}</Text>
-                <Text style={nstyles.cmpFree} numberOfLines={1}>{r.free}</Text>
-                <Text style={nstyles.cmpPrem} numberOfLines={1}>{r.prem}</Text>
-              </View>
-            ))}
-          </View>
-
-          {/* The anti-paywall promise still earns its place, but as one quiet
-              line rather than a bordered box competing with the table. */}
-          <Text style={nstyles.cmpFootnote}>
-            The full Qur'an, Nawawi's hadith, prayer times and duas stay free for everyone, always.
-          </Text>
-
-          {/* Plan selector.
-              Full-width rows rather than side-by-side cards: yearly has four
-              things to say (rate, annual total, what it replaces, the saving)
-              and monthly has two, so a half-width column forced the yearly card
-              to wrap and never sat centred against its neighbour. Stacked rows
-              give it the horizontal room, and - the real win - put both /mo
-              figures in one right-hand column, so the comparison that matters
-              is a straight vertical read. */}
-          <View style={nstyles.planStack}>
-            <TouchableOpacity
-              onPress={() => {
-                setSelectedPlan('yearly');
-                track('paywall_plan_selected', { plan: 'yearly', source: 'onboarding' });
-              }}
-              style={[nstyles.planRow, selectedPlan === 'yearly' && nstyles.planRowActive]}
-              activeOpacity={0.8}
-            >
-              <View style={[nstyles.radio, selectedPlan === 'yearly' && nstyles.radioActive]}>
-                {selectedPlan === 'yearly' && <View style={nstyles.radioDot} />}
-              </View>
-
-              <View style={nstyles.planBody}>
-                <View style={nstyles.planNameRow}>
-                  <Text style={nstyles.planName}>Yearly</Text>
-                  {/* A real number beats a vague superlative, but only when the
-                      store has given us both prices to derive it from. */}
-                  <View style={nstyles.saveChip}>
-                    <Text style={nstyles.saveChipText}>
-                      {prices.savings ? `SAVE ${prices.savings}` : 'BEST VALUE'}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={nstyles.planMeta} numberOfLines={1}>
-                  Billed yearly · {prices.yearlyPerMonth}/mo
-                  {/* Spacing lives outside the struck-through span - inside it,
-                      the line-through draws across the leading whitespace too
-                      and visibly overshoots past the "U" of the price. */}
-                  {prices.savings ? (
-                    <>
-                      {' '}
-                      <Text style={nstyles.planStrike}>{prices.yearlyOriginal}</Text>
-                    </>
-                  ) : null}
-                </Text>
-              </View>
-
-              <Text style={nstyles.planRate}>
-                {prices.yearly}<Text style={nstyles.planRateUnit}>/yr</Text>
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                setSelectedPlan('monthly');
-                track('paywall_plan_selected', { plan: 'monthly', source: 'onboarding' });
-              }}
-              style={[nstyles.planRow, selectedPlan === 'monthly' && nstyles.planRowActive]}
-              activeOpacity={0.8}
-            >
-              <View style={[nstyles.radio, selectedPlan === 'monthly' && nstyles.radioActive]}>
-                {selectedPlan === 'monthly' && <View style={nstyles.radioDot} />}
-              </View>
-
-              <View style={nstyles.planBody}>
-                <View style={nstyles.planNameRow}>
-                  <Text style={nstyles.planName}>Monthly</Text>
-                </View>
-                <Text style={nstyles.planMeta} numberOfLines={1}>Billed monthly</Text>
-              </View>
-
-              <Text style={nstyles.planRate}>
-                {prices.monthly}<Text style={nstyles.planRateUnit}>/mo</Text>
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* CTA */}
-          <TouchableOpacity
-            onPress={handlePremiumPurchase}
-            disabled={purchasing}
-            style={nstyles.premiumButtonTight}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons name="lock-open-outline" size={17} color="#1a0f00" style={{ marginRight: 6 }} />
-            <Text style={styles.premiumButtonText}>
-              {purchasing ? 'Processing…' : `Start ${trialDays}-Day Free Trial`}
-            </Text>
-          </TouchableOpacity>
-          <Text style={nstyles.trialNoteTight}>
-            Then {selectedPlan === 'yearly' ? `${prices.yearly}/year` : `${prices.monthly}/month`} after a {trialDays}-day free trial · cancel in two taps
-          </Text>
-
-          {/* Decline - a visible ghost button, not a buried link. In this
-              category a findable exit IS the brand. */}
-          <TouchableOpacity onPress={goNext} style={nstyles.ghostButtonTight}>
-            <Text style={nstyles.ghostButtonText}>Continue with the free garden</Text>
-          </TouchableOpacity>
-
-          {renderPurchaseLegal()}
-        </View>
+        <PremiumOffer
+          variant="card"
+          source="onboarding"
+          prices={prices}
+          trialEligible={trialEligible}
+          plan={selectedPlan}
+          onPlan={setSelectedPlan}
+          onStart={handlePremiumPurchase}
+          purchasing={purchasing}
+          onRestore={handleRestore}
+          restoring={restoring}
+          decline={{ label: 'Continue with the free garden', onPress: goNext }}
+        />
       );
     }
 
@@ -1667,7 +1535,9 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
 
           <Text style={nstyles.declineTitle}>Are you sure?</Text>
           <Text style={nstyles.declineBody}>
-            You're about to skip {trialDays} days of Premium, free. Here's what stays out of reach:
+            {trialOffered
+              ? `You're about to skip ${trialDays} days of Premium, free. Here's what stays out of reach:`
+              : "Here's what stays out of reach on the free garden:"}
           </Text>
 
           <View style={nstyles.declineList}>
@@ -1679,11 +1549,13 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
             ))}
           </View>
 
-          <View style={nstyles.askBoxTight}>
-            <Text style={nstyles.askTextTight}>
-              Nothing is charged until day {trialDays + 1}. Cancelling takes two taps.
-            </Text>
-          </View>
+          {trialOffered && (
+            <View style={nstyles.askBoxTight}>
+              <Text style={nstyles.askTextTight}>
+                Nothing is charged until day {trialDays + 1}. Cancelling takes two taps.
+              </Text>
+            </View>
+          )}
 
           <TouchableOpacity
             onPress={handlePremiumPurchase}
@@ -1693,11 +1565,11 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           >
             <MaterialCommunityIcons name="star-four-points" size={17} color="#1a0f00" style={{ marginRight: 6 }} />
             <Text style={styles.premiumButtonText}>
-              {purchasing ? 'Processing…' : `Start ${trialDays}-Day Free Trial`}
+              {purchasing ? 'Processing…' : trialOffered ? `Start ${trialDays}-Day Free Trial` : 'Subscribe'}
             </Text>
           </TouchableOpacity>
           <Text style={nstyles.trialNoteTight}>
-            then {selectedPlan === 'yearly' ? `${prices.yearly}/year` : `${prices.monthly}/month`} · cancel anytime
+            {trialOffered ? 'then ' : ''}{selectedPlan === 'yearly' ? `${prices.yearly}/year` : `${prices.monthly}/month`} · cancel anytime
           </Text>
 
           <TouchableOpacity onPress={() => finishOnboarding(false)} style={nstyles.ghostButtonTight}>
