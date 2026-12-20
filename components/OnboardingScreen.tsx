@@ -234,7 +234,7 @@ const STEPS: Step[] = [
     kind: 'singleSelect',
     key: GENDER_KEY,
     title: 'Are you a brother or a sister?',
-    subtitle: 'So Grow Pray only shows you what applies to you. This stays on your phone.',
+    subtitle: 'So Grow Pray only shows you what applies to you. We never see your answer.',
     cta: 'Next',
     options: [
       { value: 'female', label: "I'm a sister",  icon: 'gender-female' },
@@ -1147,7 +1147,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           {/* Privacy, whispered where the anxiety actually lives */}
           <View style={styles.helperRow}>
             <MaterialCommunityIcons name="shield-check-outline" size={16} color="#e6bf81" />
-            <Text style={styles.helperText}>Stays on this phone. No account. No email. Ever.</Text>
+            <Text style={styles.helperText}>We never see it. No account. No email. Ever.</Text>
           </View>
           <TouchableOpacity disabled={!canContinue} onPress={goNext} style={[styles.primaryButton, !canContinue && styles.disabled]}>
             <Text style={styles.primaryButtonText}>{currentStep.cta}</Text>
@@ -1256,7 +1256,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
           <Text style={styles.body}>Grow Pray uses your location to work out your local prayer times and the direction of qibla.</Text>
           <View style={styles.helperRow}>
             <MaterialCommunityIcons name="shield-check-outline" size={16} color="#e6bf81" />
-            <Text style={styles.helperText}>Your location never leaves your phone.</Text>
+            <Text style={styles.helperText}>We never see your location.</Text>
           </View>
           <TouchableOpacity onPress={handleLocation} style={styles.primaryButton}>
             <Text style={styles.primaryButtonText}>Continue</Text>

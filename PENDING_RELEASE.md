@@ -1,7 +1,7 @@
 # Release 1.0.1
 
-**Where it stands (2026-12-20):** finished and checked on this computer. Not yet
-built, tested on an iPhone or sent to Apple. It is on the branch
+**Where it stands (2026-12-20):** finished and checked on this computer. Being
+tested through TestFlight. Not yet submitted to the App Store. It is on the branch
 `fix/prayer-record-reliability`, which also holds the matching website pages.
 
 It must be a new build, not an over-the-air update, because the rating prompt
@@ -29,6 +29,7 @@ the old app first, or the garden goes with it.
 - [ ] Settings, at the bottom: the version says **1.0.1**.
 - [ ] Look at the sky in the day and after Maghrib. Both should look sharp.
 - [ ] Log a prayer. Then in Settings change to a nearby city. The prayer is still ticked. Change it back.
+- [ ] iPhone Settings, your name, iCloud, iCloud Backup. Back up now, then check Grow Pray is in the list of apps.
 - [ ] Close the app fully, turn on Aeroplane Mode, open it. The prayer times match what they were before. Turn it off again.
 
 **Overnight (the most important one)**
@@ -49,7 +50,7 @@ the old app first, or the garden goes with it.
 
 - [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
 - [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
-- [ ] Choose the new build (number 25 or higher; 24 failed and never reached Apple).
+- [ ] Choose the new build (number 26 or higher; 25 does not have the iCloud backup).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
 - [ ] Optional: add new screenshots showing the new skies.
@@ -62,10 +63,12 @@ the old app first, or the garden goes with it.
 - [ ] Merge this branch into `master` and push. That updates growpray.com, the support page and the privacy policy. They describe Period Mode, so not before. Set the privacy policy's effective date to that day.
 - [ ] Posts `p07` and `p14` can go out. They were waiting for Period Mode.
 
-## Decision left open
+## iCloud backup
 
-**A new phone starts with an empty garden.** The app's data is not part of the
-iPhone's iCloud backup. It can be, with one setting that needs a new build. The
-catch is that prayer history and Period Mode dates would then be in the person's
-own iCloud backup, so the support page and privacy policy would have to say so.
-Left as it is for now.
+The owner chose on 2026-12-20 to include the app's data in the iPhone's own
+backup, so a garden can move to a new phone. It costs nothing and we cannot see
+it. The setting is `RCTAsyncStorageExcludeFromBackup: false` in `app.json`. The
+website, support page, privacy policy and in-app wording match it.
+
+Apple's App Privacy answers should not need changing for this, because they cover
+data we or our partners can access.

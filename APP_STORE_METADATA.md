@@ -89,6 +89,7 @@ No account. No ads. Your prayer history is stored on your iPhone.
 • Changing city no longer clears the prayers you have logged.
 • Streak freezes now protect your XP bonus too.
 • Prayer times are steadier when you are offline.
+• Your garden is now part of your iPhone backup, so it can move to a new iPhone with you.
 
 JazakAllahu khairan for using Grow Pray. If something is not right, write to support@growpray.com.
 ```
@@ -167,7 +168,7 @@ Subscription: The app offers a premium subscription ($6.99/month or $44.99/year)
 with a 14-day free trial. Premium unlocks a garden up to 21×21, 2× base coins per prayer,
 and exclusive tree varieties (Golden Tree and Ancient Cedar).
 
-No login required. All data is stored locally on device.
+No login required. Prayer data is stored on the device and in the user's own iPhone backup. We never receive it.
 ```
 
 ---

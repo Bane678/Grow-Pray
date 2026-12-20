@@ -312,8 +312,10 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
 <!-- ===== TRUST ===== -->
 <!-- Sits here, directly after the hero, because this is where a stranger decides
      whether to trust a worship app at all. Every claim below is verifiable in the
-     source: prayer history, streaks and the garden have no network path off the
-     device, and there is no ad or sign-in SDK. The app DOES send anonymous usage
+     source: the app sends prayer history, streaks and the garden nowhere, and
+     there is no ad or sign-in SDK. They ARE in the person's own iPhone backup
+     (RCTAsyncStorageExcludeFromBackup in app.json), so never write "only on your
+     iPhone" either. The app DOES send anonymous usage
      events to PostHog (hooks/analytics.ts) and purchase data to RevenueCat
      (hooks/usePremium.ts), so never write "no servers", "no analytics" or
      "nothing leaves your phone" here. Keep this in step with privacy-policy.html. -->
@@ -328,8 +330,8 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
     <div class="trust reveal">
       <div class="t">
         <img src="web-assets/icon-moon.png" alt="" loading="lazy">
-        <b>Your record stays on your phone</b>
-        <p>Your prayer history, streaks and garden are stored on your iPhone. We do not receive them or keep a copy.</p>
+        <b>Your record is yours</b>
+        <p>Your prayer history, streaks and garden are stored on your iPhone, and in your own iPhone backup if you use one. We do not receive them or keep a copy.</p>
       </div>
       <div class="t">
         <img src="web-assets/icon-hands.png" alt="" loading="lazy">
@@ -532,7 +534,7 @@ footer{background:#050a16;padding:56px 0 40px;border-top:1px solid rgba(255,255,
       </details>
       <details>
         <summary>Is my data private?</summary>
-        <div class="a">Your prayer history, streaks and garden stay on your iPhone, and there is no account. The app does send anonymous usage events (such as which setup screen was viewed) and the purchase data needed to run Premium. These never include your name, location or prayers. The <a href="/privacy-policy.html" style="text-decoration:underline">privacy policy</a> lists everything.</div>
+        <div class="a">Your prayer history, streaks and garden are stored on your iPhone, and in your own iPhone backup if you use one. We never receive them, and there is no account. The app does send anonymous usage events (such as which setup screen was viewed) and the purchase data needed to run Premium. These never include your name, location or prayers. The <a href="/privacy-policy.html" style="text-decoration:underline">privacy policy</a> lists everything.</div>
       </details>
       <details>
         <summary>What happens if I miss a prayer?</summary>

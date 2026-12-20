@@ -23,14 +23,14 @@
 </head>
 <body>
   <h1>🌿 Grow Pray — Privacy Policy</h1>
-  <p class="date">Effective Date: December 19, 2026</p>
+  <p class="date">Effective Date: December 20, 2026</p>
 
   <p>Grow Pray ("we", "us", "the app") is committed to protecting your privacy. This policy explains what data we collect and how we use it.</p>
 
   <h2>1. Data We Collect</h2>
   <p><strong>Location Data:</strong> We request your device location solely to calculate accurate prayer times for your area. Prayer times are computed entirely on your device. If you use automatic location, your coordinates are sent to Apple's geocoding service, only to look up which country you are in so the app can choose the right calculation method. They are sent to no one else, and we never receive them.</p>
   <p><strong>Manual City Search (optional):</strong> If you choose to search for a city manually in Settings instead of using automatic location, the city name you type is sent to OpenStreetMap's Nominatim service to find matching places, and the coordinates of the city you select are sent to TimeAPI.io to determine that city's timezone. This happens only when you actively search for a city. These requests contain no name, device identifier, or prayer data, and we do not store or receive the results ourselves. See Section 4.</p>
-  <p><strong>Prayer &amp; Progress Data:</strong> Your prayer completions, streaks, coins, garden progress, the display name you optionally enter during onboarding, and your settings are stored locally on your device using on-device storage. This data never leaves your device.</p>
+  <p><strong>Prayer &amp; Progress Data:</strong> Your prayer completions, streaks, coins, garden progress, the display name you optionally enter during onboarding, your answers to the setup questions, any Period Mode dates, and your settings are stored locally on your device using on-device storage. We never receive this data. If you back up your device, it is included in your own backup (see Section 3).</p>
   <p><strong>Anonymous App Usage Diagnostics:</strong> To fix bugs and understand where users drop off during setup, the app sends anonymous product-interaction events (such as which onboarding screen was viewed, whether permissions were granted, and whether a subscription screen was viewed or completed) using a randomly generated install identifier via PostHog EU Cloud. These events never contain your name, email, location, quiz answers, or prayer logs, and are never used for cross-app advertising or tracking.</p>
   <p><strong>Purchase &amp; Store Attribution Data:</strong> If you subscribe to Premium or purchase coins, the transaction is handled by Apple. To manage your subscription entitlement, we use RevenueCat (see Section 4), which receives purchase events, an anonymous randomly generated app user identifier, and Apple's first-party AdServices token (so we know whether an App Store search ad led to an install, with no cross-app tracking). We never receive or store your payment card details.</p>
   <p><strong>Notifications:</strong> If you grant notification permission, the app schedules local notifications on your device to remind you of prayer times. No notification data is sent to any server — all scheduling happens entirely on-device.</p>
@@ -46,7 +46,9 @@
   </ul>
 
   <h2>3. Data Storage</h2>
-  <p>All prayer and garden data is stored locally on your device. If you delete the app, all locally stored data is permanently removed. There is no cloud backup or sync in this version.</p>
+  <p>All prayer and garden data is stored locally on your device. We run no server that holds it, and the app does not sync it between devices.</p>
+  <p><strong>Device backups:</strong> If you back up your iPhone to iCloud or to a computer, that backup includes the app's data: your prayer history, streaks, coins, garden, display name, setup answers, settings and any Period Mode dates. This lets you move to a new iPhone without losing them. The backup belongs to you. iCloud backups are held by Apple under <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>, and we cannot access them. You can leave Grow Pray out of your iCloud backup in the iPhone's iCloud Backup settings.</p>
+  <p><strong>Deleting:</strong> If you delete the app, its data is removed from your device. A backup you made earlier may still contain it until that backup is replaced or deleted.</p>
 
   <h2>4. Third-Party Services</h2>
   <p>The app uses the following third-party services:</p>

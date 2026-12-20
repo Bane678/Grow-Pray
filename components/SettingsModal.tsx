@@ -376,7 +376,7 @@ export const SettingsModal = memo(function SettingsModal({
           <View style={s.groupCard}>
             <View style={s.calcDescRow}>
               <Text style={[s.calcDescBody, { marginBottom: 12 }]}>
-                Sisters get Period Mode, for the days they're not praying. This stays on your phone.
+                Sisters get Period Mode, for the days they're not praying. We never see your answer.
               </Text>
               <View style={s.segmentRow}>
                 <TouchableOpacity
