@@ -15,6 +15,7 @@ import { useChallenges, ChallengeId } from './hooks/useChallenges';
 import { ChallengesModal } from './components/ChallengesModal';
 
 import { SettingsModal } from './components/SettingsModal';
+import { TabVisibilityContext } from './components/TabVisibility';
 import { PeriodModeSheet, PeriodModeBanner } from './components/PeriodMode';
 import { PrayerHistoryModal } from './components/PrayerHistoryModal';
 import { DhikrScreen } from './components/DhikrScreen';
@@ -2814,7 +2815,7 @@ function PrayerIconsPrerender() {
 function FreezeWhenHidden({ visible, children }: { visible: boolean; children: React.ReactNode }) {
   const ref = useRef<React.ReactNode>(children);
   if (visible) ref.current = children;
-  return <>{ref.current}</>;
+  return <TabVisibilityContext.Provider value={visible}>{ref.current}</TabVisibilityContext.Provider>;
 }
 
 function AppInner() {
@@ -3658,7 +3659,7 @@ function AppInner() {
   );
 
   // Stable callbacks for modals (prevents re-renders via React.memo)
-  // closeSettingsModal removed
+  const closeSettings = useCallback(() => setActiveTab('garden'), []);
   const closeChallengesModal = useCallback(() => setShowChallengesModal(false), []);
   const openPaywallFromSettings = useCallback(() => {
     setPaywallReason('general');
@@ -5635,18 +5636,14 @@ function AppInner() {
       {visitedTabs.has('settings') && (
       <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'settings' ? 1 : 0 }} pointerEvents={activeTab === 'settings' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'settings'}>
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.95)' }}>
+          {/* Solid, unlike the other tabs: Settings looks the same day and night. */}
+          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: THEME.bg }}>
             <SettingsModal
-              asPage
-              visible={activeTab === 'settings'}
-              onClose={() => setActiveTab('garden')}
-              streaks={prayerState.streaks}
+              onClose={closeSettings}
               madhab={madhab}
               onChangeMadhab={handleSetMadhab}
-              calcMethodKey={calcMethodKey}
-              detectedMethodKey={prayerState.detectedMethodKey}
-              onChangeCalcMethod={handleSetCalcMethod}
               manualCity={manualCity}
+              locationOff={!!prayerState.locationError}
               onManualCitySearch={handleManualCitySearch}
               onManualCitySelect={handleManualCitySelect}
               onClearManualCity={handleClearManualCity}
@@ -5658,11 +5655,11 @@ function AppInner() {
               onResetProgress={noopResetProgress}
               // Period Mode is only offered to sisters.
               onRest={gender === 'female' ? () => setShowRestModal(true) : undefined}
+              isResting={isResting}
               gender={gender}
               onChangeGender={handleSetGender}
               onDebug={() => setShowDebugModal(true)}
               onReplayTutorial={() => { setActiveTab('garden'); setTimeout(() => tutorial.replay(), 400); }}
-              monthlyPriceLabel={premium.prices.monthly}
             />
           </SafeAreaView>
         </FreezeWhenHidden>
@@ -5755,7 +5752,7 @@ function AppInner() {
       <SafeAreaView
         edges={['bottom']}
         style={{
-          backgroundColor: activeTab === 'garden' ? 'transparent' : 'rgba(10,14,28,0.75)',
+          backgroundColor: activeTab === 'garden' ? 'transparent' : activeTab === 'settings' ? THEME.bg : 'rgba(10,14,28,0.75)',
           zIndex: 300,
         }}
       >

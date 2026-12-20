@@ -150,6 +150,7 @@ muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habi
 • New: log a prayer you made up later.
 • New day and night skies for your garden.
 • Four more hadith in the Hadith tab.
+• A simpler Settings page.
 • Isha logged after midnight now counts for the right day, and your day starts again at Fajr.
 • Changing city no longer clears the prayers you have logged.
 • Streak freezes now protect your XP bonus too.

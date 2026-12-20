@@ -32,6 +32,14 @@ the old app first, or the garden goes with it.
 - [ ] iPhone Settings, your name, iCloud, iCloud Backup. Back up now, then check Grow Pray is in the list of apps.
 - [ ] Close the app fully, turn on Aeroplane Mode, open it. The prayer times match what they were before. Turn it off again.
 
+**The new Settings page**
+
+- [ ] The three trees sway and each drops its own leaves. The page is the same solid navy by day and by night.
+- [ ] Tap Asr time. A small dark menu opens. Choose Hanafi, check the Asr time moves later, then change it back.
+- [ ] Tap Location. A sheet slides up. Search for a city, choose it, and the row shows its name. Swipe the sheet down to close it.
+- [ ] Swipe in from the left edge to go back to the garden. The back button does the same.
+- [ ] iPhone Settings, Accessibility, Motion, Reduce Motion on. The trees stand still and no leaves fall. Turn it off again.
+
 **Overnight (the most important one)**
 
 - [ ] Leave Isha until after midnight, then log it. It stays ticked, and no streak is lost.
@@ -42,7 +50,7 @@ the old app first, or the garden goes with it.
 
 **Period Mode (takes a day)**
 
-- [ ] Settings, About You, Sister, Period Mode, 1 day. No prayer reminders arrive.
+- [ ] Settings, I am a, Sister, then Period Mode, 1 day. No prayer reminders arrive.
 - [ ] Do not open the app until it ends. A notice says "Your reminders are back", and the next prayer reminder arrives.
 - [ ] Open it. Streaks are unchanged.
 
@@ -50,7 +58,7 @@ the old app first, or the garden goes with it.
 
 - [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
 - [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
-- [ ] Choose the new build (number 26 or higher; 25 does not have the iCloud backup).
+- [ ] Choose the new build (number 27 or higher; 26 does not have the new Settings page).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
 - [ ] Optional: add new screenshots showing the new skies.

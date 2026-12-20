@@ -167,6 +167,7 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
         try {
             // An explicitly chosen city wins unconditionally, GPS permission or not.
             if (manualCoords) {
+                if (token.alive) setLocationError(null);
                 const autoKey = manualCoords.countryCode
                     ? getMethodKeyForCountry(manualCoords.countryCode)
                     : 'MWL';
@@ -300,7 +301,11 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
             // Returning to the app after a long absence is the single most likely
             // moment for the cached times to be wrong, so re-resolve rather than
             // waiting for the timer.
-            if (loc && Date.now() - loc.resolvedAt > LOCATION_MAX_AGE_MS) {
+            //
+            // And if the last look-up failed we are on London's times, so every
+            // return is worth another try: the user may have just switched
+            // location on in the iPhone's own settings.
+            if (loc && (locationError !== null || Date.now() - loc.resolvedAt > LOCATION_MAX_AGE_MS)) {
                 const token = { alive: true };
                 tokenRef.current.alive = false;
                 tokenRef.current = token;
@@ -314,7 +319,7 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
             clearInterval(interval);
             sub.remove();
         };
-    }, [locationReady, timings, resolveAndCompute, computeFromLocation]);
+    }, [locationReady, timings, locationError, resolveAndCompute, computeFromLocation]);
 
     useEffect(() => () => { tokenRef.current.alive = false; }, []);
 
