@@ -1,5 +1,14 @@
-import React, { memo } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { memo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type PressableProps,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { SymbolView, type SFSymbol } from 'expo-symbols';
 
@@ -27,7 +36,7 @@ export const SETTINGS = {
 // Apple's symbols only exist on Apple devices. Anywhere else these stand in.
 const FALLBACK: Partial<Record<SFSymbol, React.ComponentProps<typeof MaterialCommunityIcons>['name']>> = {
   'crown.fill': 'crown',
-  'mappin.and.ellipse': 'map-marker',
+  'mappin.circle.fill': 'map-marker-circle',
   'location.fill': 'navigation-variant',
   'sun.max.fill': 'white-balance-sunny',
   'bell.fill': 'bell',
@@ -69,6 +78,32 @@ export const Icon = memo(function Icon({
     />
   );
 });
+
+/**
+ * Something to tap that changes while a finger is on it.
+ *
+ * Do not give Pressable a function for its `style` in this app:
+ * NativeWind replaces a style function with an empty style on the phone, so the
+ * whole look disappears, not just the pressed part.
+ */
+export function Tap({
+  style,
+  pressedStyle,
+  ...props
+}: Omit<PressableProps, 'style' | 'onPressIn' | 'onPressOut'> & {
+  style?: StyleProp<ViewStyle>;
+  pressedStyle: StyleProp<ViewStyle>;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      {...props}
+      onPressIn={() => setPressed(true)}
+      onPressOut={() => setPressed(false)}
+      style={[style, pressed && pressedStyle]}
+    />
+  );
+}
 
 export function Group({
   heading,
@@ -147,16 +182,16 @@ export function Row({
   ...row
 }: RowProps & { onPress: () => void; disabled?: boolean; selected?: boolean }) {
   return (
-    <Pressable
+    <Tap
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={[row.label, row.detail, row.value].filter(Boolean).join(', ')}
       accessibilityState={{ disabled: !!disabled, busy: row.end === 'busy', selected }}
-      style={({ pressed }) => pressed && s.pressed}
+      pressedStyle={s.pressed}
     >
       <RowBody {...row} />
-    </Pressable>
+    </Tap>
   );
 }
 

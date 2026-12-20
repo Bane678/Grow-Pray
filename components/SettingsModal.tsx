@@ -4,7 +4,6 @@ import {
   Animated,
   Linking,
   PanResponder,
-  Pressable,
   StyleSheet,
   Switch,
   Text,
@@ -19,7 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import type { Madhab } from '../hooks/usePrayerTimes';
 import { FONTS } from '../theme/typography';
 import { LocationSheet, splitPlace, type CityResult } from './LocationSheet';
-import { Group, Icon, Row, RowBody, SETTINGS } from './SettingsList';
+import { Group, Icon, Row, RowBody, SETTINGS, Tap } from './SettingsList';
 import { SettingsTrees } from './SettingsTrees';
 import { useTabVisible } from './TabVisibility';
 
@@ -249,24 +248,25 @@ export const SettingsModal = memo(function SettingsModal({
               {premiumText}
             </View>
           ) : (
-            <Pressable
+            <Tap
               accessibilityRole="button"
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
                 onClose();
                 setTimeout(onOpenPaywall, 300);
               }}
-              style={({ pressed }) => [s.premium, pressed && { backgroundColor: '#232c46' }]}
+              style={s.premium}
+              pressedStyle={{ backgroundColor: '#232c46' }}
             >
               <Icon name="crown.fill" size={24} color={SETTINGS.gold} />
               {premiumText}
               <Icon name="chevron.right" size={13} color={SETTINGS.faint} weight="semibold" />
-            </Pressable>
+            </Tap>
           )}
 
           <Group heading="Prayer times">
             <Row
-              icon="mappin.and.ellipse"
+              icon="mappin.circle.fill"
               label="Location"
               value={location.value}
               valueColor={location.color}
@@ -301,9 +301,13 @@ export const SettingsModal = memo(function SettingsModal({
                 value={notificationsEnabled}
                 onValueChange={(on) => { Haptics.selectionAsync(); onToggleNotifications(on); }}
                 trackColor={{ false: '#3a435c', true: '#d99a6c' }}
-                ios_backgroundColor="#3a435c"
+                // Only while off: it is drawn slightly wider than the switch, so
+                // it shows as a dark edge beside the "on" colour.
+                ios_backgroundColor={notificationsEnabled ? undefined : '#3a435c'}
                 thumbColor="#ffffff"
                 accessibilityLabel="Prayer reminders"
+                // React Native pins switches to the top of the row otherwise.
+                style={{ alignSelf: 'center' }}
               />
             </RowBody>
           </Group>
@@ -375,15 +379,16 @@ export const SettingsModal = memo(function SettingsModal({
             locations={[0, 0.7, 1]}
             style={[StyleSheet.absoluteFill, { opacity: barShade }]}
           />
-          <Pressable
+          <Tap
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Back"
-            style={({ pressed }) => [s.back, pressed && { opacity: 0.6 }]}
+            style={s.back}
+            pressedStyle={{ opacity: 0.6 }}
           >
             <Icon name="chevron.left" size={19} color="#ffffff" weight="semibold" />
-          </Pressable>
+          </Tap>
           <Animated.Text
             pointerEvents="none"
             allowFontScaling={false}

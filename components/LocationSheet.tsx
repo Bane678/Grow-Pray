@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { FONTS } from '../theme/typography';
-import { Group, Icon, Row, SETTINGS } from './SettingsList';
+import { Group, Icon, Row, SETTINGS, Tap } from './SettingsList';
 
 export interface CityResult {
   lat: number;
@@ -105,15 +105,16 @@ export function LocationSheet({
       <View style={s.sheet}>
         <View style={s.grabber} />
         <View style={s.header}>
-          <Pressable
+          <Tap
             onPress={onClose}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Close"
-            style={({ pressed }) => [s.close, pressed && { opacity: 0.6 }]}
+            style={s.close}
+            pressedStyle={{ opacity: 0.6 }}
           >
             <Icon name="xmark" size={16} color={SETTINGS.text} weight="semibold" />
-          </Pressable>
+          </Tap>
           <Text style={s.title} maxFontSizeMultiplier={1.2} accessibilityRole="header">Location</Text>
           <View style={s.closeSpace} />
         </View>

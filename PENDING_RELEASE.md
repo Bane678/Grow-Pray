@@ -34,6 +34,7 @@ the old app first, or the garden goes with it.
 
 **The new Settings page**
 
+- [ ] Grow Pray Premium is a solid card with the trees standing on it, and the back arrow sits in a circle. Tap the card: the Premium page opens.
 - [ ] The three trees sway and each drops its own leaves. The page is the same solid navy by day and by night.
 - [ ] Tap Asr time. A small dark menu opens. Choose Hanafi, check the Asr time moves later, then change it back.
 - [ ] Tap Location. A sheet slides up. Search for a city, choose it, and the row shows its name. Swipe the sheet down to close it.
@@ -58,7 +59,7 @@ the old app first, or the garden goes with it.
 
 - [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
 - [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
-- [ ] Choose the new build (number 27 or higher; 26 does not have the new Settings page).
+- [ ] Choose the new build (number 28 or higher; in 27 the Settings page lost its Premium card).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
 - [ ] Optional: add new screenshots showing the new skies.
