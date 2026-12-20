@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { localDayKey } from '../lib/prayerCalc';
 
 // v2 key - separate from old weekly-only storage so existing data doesn't conflict
 const CHALLENGES_KEY = '@GrowPray:challenges_v2';
@@ -101,8 +103,10 @@ const DAILY_DEFINITIONS: Record<DailyChallengeId, Omit<Challenge, 'progress' | '
 
 // ─── Time helpers ──────────────────────────────────────────────────────────────
 
+// The phone's own calendar day. toISOString() is UTC, which handed out new daily
+// challenges at 7pm in New York and left the countdown to midnight wrong.
 function getToday(): string {
-  return new Date().toISOString().split('T')[0];
+  return localDayKey(new Date());
 }
 
 function getWeekStartMonday(): string {
@@ -172,6 +176,16 @@ function createFreshState(): CombinedState {
   };
 }
 
+/** Start a new day or week on state that was saved during an earlier one. */
+function rollOver(saved: CombinedState): CombinedState {
+  const week = getWeekStartMonday();
+  const today = getToday();
+  let next = saved;
+  if (next.weekStart !== week) next = { ...next, weekStart: week, weekly: createFreshWeekly(), fajrDays: [] };
+  if (next.dayStart !== today) next = { ...next, dayStart: today, daily: createFreshDaily() };
+  return next;
+}
+
 // ─── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useChallenges() {
@@ -180,11 +194,17 @@ export function useChallenges() {
 
   useEffect(() => { loadChallenges(); }, []);
 
+  // The app often stays open for days, so the day has to turn without a restart.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') setState(current => (current ? rollOver(current) : current));
+    });
+    return () => sub.remove();
+  }, []);
+
   const loadChallenges = async () => {
     try {
       const stored = await AsyncStorage.getItem(CHALLENGES_KEY);
-      const currentWeek = getWeekStartMonday();
-      const today = getToday();
 
       if (stored) {
         let parsed: CombinedState = JSON.parse(stored);
@@ -193,12 +213,7 @@ export function useChallenges() {
         if (!parsed.weekly) parsed.weekly = createFreshWeekly();
         if (!parsed.daily)  parsed.daily  = createFreshDaily();
 
-        if (parsed.weekStart !== currentWeek) {
-          parsed = { ...parsed, weekStart: currentWeek, weekly: createFreshWeekly(), fajrDays: [] };
-        }
-        if (parsed.dayStart !== today) {
-          parsed = { ...parsed, dayStart: today, daily: createFreshDaily() };
-        }
+        parsed = rollOver(parsed);
 
         setState(parsed);
         await AsyncStorage.setItem(CHALLENGES_KEY, JSON.stringify(parsed));
@@ -225,7 +240,8 @@ export function useChallenges() {
    */
   const recordPrayerCompletion = useCallback(async (prayer: string, isOnTime: boolean, distinctCompletedToday?: number) => {
     if (!state) return;
-    const ns: CombinedState = { ...state, weekly: { ...state.weekly }, daily: { ...state.daily } };
+    const current = rollOver(state);
+    const ns: CombinedState = { ...current, weekly: { ...current.weekly }, daily: { ...current.daily } };
     const today = getToday();
 
     // Weekly - Perfect Week (all prayers)
@@ -284,7 +300,8 @@ export function useChallenges() {
    */
   const undoPrayerCompletion = useCallback(async (prayer: string, wasOnTime: boolean, distinctCompletedToday?: number) => {
     if (!state) return;
-    const ns: CombinedState = { ...state, weekly: { ...state.weekly }, daily: { ...state.daily } };
+    const current = rollOver(state);
+    const ns: CombinedState = { ...current, weekly: { ...current.weekly }, daily: { ...current.daily } };
     const today = getToday();
 
     const pw = { ...ns.weekly.perfectWeek };
@@ -327,7 +344,8 @@ export function useChallenges() {
    */
   const recordTreePlanted = useCallback(async () => {
     if (!state) return;
-    const ns: CombinedState = { ...state, weekly: { ...state.weekly }, daily: { ...state.daily } };
+    const current = rollOver(state);
+    const ns: CombinedState = { ...current, weekly: { ...current.weekly }, daily: { ...current.daily } };
 
     const tp = { ...ns.weekly.treePlanter };
     if (tp.progress < tp.target) tp.progress++;
