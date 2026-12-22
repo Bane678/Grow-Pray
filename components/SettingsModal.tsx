@@ -266,8 +266,7 @@ export const SettingsModal = memo(function SettingsModal({
               accessibilityRole="button"
               onPress={() => {
                 Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                onClose();
-                setTimeout(onOpenPaywall, 300);
+                onOpenPaywall();
               }}
               style={s.premium}
               pressedStyle={{ backgroundColor: '#232c46' }}

@@ -32,6 +32,13 @@ the old app first, or the garden goes with it.
 - [ ] iPhone Settings, your name, iCloud, iCloud Backup. Back up now, then check Grow Pray is in the list of apps.
 - [ ] Close the app fully, turn on Aeroplane Mode, open it. The prayer times match what they were before. Turn it off again.
 
+**Switching between tabs**
+
+- [ ] Go from the garden to Shop, Challenges, History, Dhikr and Settings, and back to the garden after each. The garden never shows through a page as it opens, and coming back the garden, top bar and prayer bar are all there at once.
+- [ ] Close the app fully, open it, and tap a tab straight away, before the pages have been built. It still opens cleanly.
+- [ ] Shop: open a Premium tree with View growth and tap Unlock with Premium. The tree card closes, then the Premium page opens. Close it: you are still in the Shop.
+- [ ] Dhikr: open Qur'an & Hadith and tap a locked heart. The reader closes, then the Premium page opens over Dhikr.
+
 **The new Settings page**
 
 - [ ] Close the app fully and open it. Wait a few seconds, then tap the Settings cog. The page goes straight to navy and its contents fade in, with no flash of the garden. Go back and open it a few more times: the same each time.

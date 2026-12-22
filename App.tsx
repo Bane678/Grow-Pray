@@ -17,7 +17,7 @@ import { useChallenges, ChallengeId } from './hooks/useChallenges';
 import { ChallengesModal } from './components/ChallengesModal';
 
 import { SettingsModal } from './components/SettingsModal';
-import { TabVisibilityContext } from './components/TabVisibility';
+import { TabPage, TopInset } from './components/TabPage';
 import { PeriodModeSheet, PeriodModeBanner } from './components/PeriodMode';
 import { PrayerHistoryModal } from './components/PrayerHistoryModal';
 import { DhikrScreen } from './components/DhikrScreen';
@@ -2654,15 +2654,8 @@ function PrayerIconsPrerender() {
   );
 }
 
-// Freezes children when hidden - prevents re-renders of invisible tab pages
-// so the JS thread stays responsive on the active tab.  Images inside the
-// frozen tree remain mounted (bitmaps stay decoded), but React skips the
-// entire subtree reconciliation when visible === false.
-function FreezeWhenHidden({ visible, children }: { visible: boolean; children: React.ReactNode }) {
-  const ref = useRef<React.ReactNode>(children);
-  if (visible) ref.current = children;
-  return <TabVisibilityContext.Provider value={visible}>{ref.current}</TabVisibilityContext.Provider>;
-}
+// Every page but the garden, in the order they are built ahead of time.
+const PREBUILT_TABS = ['settings', 'shop', 'dhikr', 'history', 'challenges'];
 
 function AppInner() {
   // Load the Fraunces display font used for headings across the app.
@@ -2741,17 +2734,18 @@ function AppInner() {
   // Track which tabs have been opened at least once - mount lazily, keep alive after
   const visitedTabs = useRef<Set<string>>(new Set()).current;
   if (activeTab !== 'garden') visitedTabs.add(activeTab);
-  // Settings is built quietly once the garden has settled, so the first visit
-  // only has to reveal it. Built on the tap, it arrived in visible stages.
-  const [, setSettingsBuilt] = useState(false);
+  // The pages are built quietly once the garden has settled, one at a time so
+  // none of them holds the app up. A first visit then only has to reveal the
+  // page. Built on the tap, it arrived late and in visible stages.
+  const [pagesBuilt, setPagesBuilt] = useState(0);
   useEffect(() => {
-    if (!appFullyReady || showOnboarding !== false) return;
+    if (!appFullyReady || showOnboarding !== false || pagesBuilt >= PREBUILT_TABS.length) return;
     const t = setTimeout(() => {
-      visitedTabs.add('settings');
-      setSettingsBuilt(true);
-    }, 1500);
+      visitedTabs.add(PREBUILT_TABS[pagesBuilt]);
+      setPagesBuilt(pagesBuilt + 1);
+    }, pagesBuilt === 0 ? 1200 : 350);
     return () => clearTimeout(t);
-  }, [appFullyReady, showOnboarding, visitedTabs]);
+  }, [appFullyReady, showOnboarding, pagesBuilt, visitedTabs]);
 
   // Name captured during onboarding, shown as the garden greeting.
   // Re-read when onboarding finishes so it appears without an app restart.
@@ -5567,131 +5561,127 @@ function AppInner() {
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: -400, backgroundColor: THEME.bg, opacity: activeTab === 'settings' ? 1 : 0 }}
       />
 
-      {/* Tab page views - lazy mount on first visit, then keep alive + frozen when hidden.
-          collapsable={false} on each: React Native otherwise drops the wrapper the
-          moment its opacity is 1 and re-attaches the whole page to its parent on
-          every visit, which can show whatever is behind for a frame. */}
+      {/* Tab pages - built ahead of time or on first visit, then kept alive and frozen when hidden. */}
       {visitedTabs.has('shop') && (
-      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'shop' ? 1 : 0 }} pointerEvents={activeTab === 'shop' ? 'auto' : 'none'}>
-        <FreezeWhenHidden visible={activeTab === 'shop'}>
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
-            <ShopModal
-              asPage
-              visible={activeTab === 'shop'}
-              onClose={() => setActiveTab('garden')}
-              coins={prayerState.coins}
-              inventory={gardenState.treeInventory}
-              onPurchaseTree={handlePurchaseTree}
-              isPremium={premium.isPremium}
-              onPremiumTap={() => { setActiveTab('garden'); setPaywallReason('premium_tree'); setShowPaywall(true); }}
-              freezeCount={freezeCount}
-              onPurchaseFreeze={handlePurchaseFreeze}
-              onPurchaseCoins={handlePurchaseCoins}
-              boostInventory={boosts.inventory}
-              activeBoost={boosts.activeBoost}
-              boostTimeRemainingMs={boosts.timeRemainingMs}
-              onPurchaseBoost={boosts.purchaseBoost}
-              onActivateBoost={boosts.activateBoost}
-            />
-          </SafeAreaView>
-        </FreezeWhenHidden>
-        </View>
+      <TabPage
+        visible={activeTab === 'shop'}
+        backgroundColor="rgba(10,14,28,0.75)"
+      >
+        <ShopModal
+          asPage
+          visible={activeTab === 'shop'}
+          onClose={() => setActiveTab('garden')}
+          coins={prayerState.coins}
+          inventory={gardenState.treeInventory}
+          onPurchaseTree={handlePurchaseTree}
+          isPremium={premium.isPremium}
+          onPremiumTap={() => { setPaywallReason('premium_tree'); setShowPaywall(true); }}
+          freezeCount={freezeCount}
+          onPurchaseFreeze={handlePurchaseFreeze}
+          onPurchaseCoins={handlePurchaseCoins}
+          boostInventory={boosts.inventory}
+          activeBoost={boosts.activeBoost}
+          boostTimeRemainingMs={boosts.timeRemainingMs}
+          onPurchaseBoost={boosts.purchaseBoost}
+          onActivateBoost={boosts.activateBoost}
+        />
+      </TabPage>
       )}
       {visitedTabs.has('challenges') && (
-      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'challenges' ? 1 : 0 }} pointerEvents={activeTab === 'challenges' ? 'auto' : 'none'}>
-        <FreezeWhenHidden visible={activeTab === 'challenges'}>
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
-            <ChallengesModal
-              asPage
-              visible={activeTab === 'challenges'}
-              onClose={() => setActiveTab('garden')}
-              challenges={challengesHook.challengesList}
-              onClaimReward={handleClaimChallengeReward}
-            />
-          </SafeAreaView>
-        </FreezeWhenHidden>
-        </View>
+      <TabPage
+        visible={activeTab === 'challenges'}
+        backgroundColor="rgba(10,14,28,0.75)"
+      >
+        <ChallengesModal
+          asPage
+          visible={activeTab === 'challenges'}
+          onClose={() => setActiveTab('garden')}
+          challenges={challengesHook.challengesList}
+          onClaimReward={handleClaimChallengeReward}
+        />
+      </TabPage>
       )}
       {visitedTabs.has('history') && (
-      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'history' ? 1 : 0 }} pointerEvents={activeTab === 'history' ? 'auto' : 'none'}>
-        <FreezeWhenHidden visible={activeTab === 'history'}>
-          {/* History's scrim is darker than the other tabs (0.88 vs 0.75) so its faint
-              grid/grey text stays legible over the bright daytime sky. Applied to this
-              single full-screen layer only, so the notch strip and body match (no seam). */}
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.88)' }}>
-            <PrayerHistoryModal
-              asPage
-              visible={activeTab === 'history'}
-              onClose={() => setActiveTab('garden')}
-              streaks={prayerState.streaks}
-              prayerHistory={prayerState.prayerHistory}
-              completedToday={prayerState.completedPrayers}
-              completedDay={dayKeyFromDateString(prayerState.recordDay)}
-              isPremium={premium.isPremium}
-              onOpenPaywall={(reason) => { setActiveTab('garden'); setPaywallReason(reason); setShowPaywall(true); }}
-            />
-          </SafeAreaView>
-        </FreezeWhenHidden>
-        </View>
+      <TabPage
+        // History's scrim is darker than the other tabs (0.88 vs 0.75) so its faint
+        // grid/grey text stays legible over the bright daytime sky. Applied to this
+        // single full-screen layer only, so the notch strip and body match (no seam).
+        visible={activeTab === 'history'}
+        backgroundColor="rgba(10,14,28,0.88)"
+      >
+        <PrayerHistoryModal
+          asPage
+          visible={activeTab === 'history'}
+          onClose={() => setActiveTab('garden')}
+          streaks={prayerState.streaks}
+          prayerHistory={prayerState.prayerHistory}
+          completedToday={prayerState.completedPrayers}
+          completedDay={dayKeyFromDateString(prayerState.recordDay)}
+          isPremium={premium.isPremium}
+          onOpenPaywall={(reason) => { setPaywallReason(reason); setShowPaywall(true); }}
+        />
+      </TabPage>
       )}
       {visitedTabs.has('dhikr') && (
-      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'dhikr' ? 1 : 0 }} pointerEvents={activeTab === 'dhikr' ? 'auto' : 'none'}>
-        <FreezeWhenHidden visible={activeTab === 'dhikr'}>
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
-            <DhikrScreen
-              isPremium={premium.isPremium}
-              onOpenPaywall={(reason) => { setActiveTab('garden'); setPaywallReason(reason); setShowPaywall(true); }}
-              reflectionReminderEnabled={reflectionReminderEnabled}
-              onToggleReflectionReminder={toggleReflectionReminder}
-            />
-          </SafeAreaView>
-        </FreezeWhenHidden>
-        </View>
+      <TabPage
+        visible={activeTab === 'dhikr'}
+        backgroundColor="rgba(10,14,28,0.75)"
+      >
+        <DhikrScreen
+          isPremium={premium.isPremium}
+          onOpenPaywall={(reason) => { setPaywallReason(reason); setShowPaywall(true); }}
+          reflectionReminderEnabled={reflectionReminderEnabled}
+          onToggleReflectionReminder={toggleReflectionReminder}
+        />
+      </TabPage>
       )}
       {visitedTabs.has('settings') && (
-      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'settings' ? 1 : 0 }} pointerEvents={activeTab === 'settings' ? 'auto' : 'none'}>
-        <FreezeWhenHidden visible={activeTab === 'settings'}>
-          {/* Solid, unlike the other tabs: Settings looks the same day and night. */}
-          <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: THEME.bg }}>
-            <SettingsModal
-              onClose={closeSettings}
-              madhab={madhab}
-              onChangeMadhab={handleSetMadhab}
-              manualCity={manualCity}
-              locationOff={!!prayerState.locationError}
-              cityOffClock={cityOffClock}
-              onManualCitySearch={handleManualCitySearch}
-              onManualCitySelect={handleManualCitySelect}
-              onClearManualCity={handleClearManualCity}
-              notificationsEnabled={notificationsEnabled}
-              onToggleNotifications={toggleNotifications}
-              isPremium={premium.isPremium}
-              onOpenPaywall={openPaywallFromSettings}
-              onRestorePurchases={premium.restorePurchases}
-              onResetProgress={noopResetProgress}
-              // Period Mode is only offered to sisters.
-              onRest={gender === 'female' ? () => setShowRestModal(true) : undefined}
-              isResting={isResting}
-              gender={gender}
-              onChangeGender={handleSetGender}
-              onDebug={() => setShowDebugModal(true)}
-              onReplayTutorial={() => { setActiveTab('garden'); setTimeout(() => tutorial.replay(), 400); }}
-            />
-          </SafeAreaView>
-        </FreezeWhenHidden>
-        </View>
+      <TabPage
+        // Solid, unlike the other tabs: Settings looks the same day and night.
+        visible={activeTab === 'settings'}
+        backgroundColor={THEME.bg}
+      >
+        <SettingsModal
+          onClose={closeSettings}
+          madhab={madhab}
+          onChangeMadhab={handleSetMadhab}
+          manualCity={manualCity}
+          locationOff={!!prayerState.locationError}
+          cityOffClock={cityOffClock}
+          onManualCitySearch={handleManualCitySearch}
+          onManualCitySelect={handleManualCitySelect}
+          onClearManualCity={handleClearManualCity}
+          notificationsEnabled={notificationsEnabled}
+          onToggleNotifications={toggleNotifications}
+          isPremium={premium.isPremium}
+          onOpenPaywall={openPaywallFromSettings}
+          onRestorePurchases={premium.restorePurchases}
+          onResetProgress={noopResetProgress}
+          // Period Mode is only offered to sisters.
+          onRest={gender === 'female' ? () => setShowRestModal(true) : undefined}
+          isResting={isResting}
+          gender={gender}
+          onChangeGender={handleSetGender}
+          onDebug={() => setShowDebugModal(true)}
+          onReplayTutorial={() => { setActiveTab('garden'); setTimeout(() => tutorial.replay(), 400); }}
+        />
+      </TabPage>
       )}
 
       {/* Top Info Bar - Floating overlay with gradient backdrop */}
-      {activeTab === 'garden' && !screenshotChromeHidden && (
+      {/* Hidden, not unmounted, on the other tabs: rebuilding it on every return
+          to the garden made the bar appear late and then drop into place. */}
+      {!screenshotChromeHidden && (
       <View
-        pointerEvents="box-none"
+        collapsable={false}
+        pointerEvents={activeTab === 'garden' ? 'box-none' : 'none'}
         style={{ 
           position: 'absolute', 
           top: 0, 
           left: 0, 
           right: 0,
           zIndex: 300,
+          opacity: activeTab === 'garden' ? 1 : 0,
         }}
       >
         {/* Soft gradient transition - deep navy fading into transparent */}
@@ -5717,10 +5707,7 @@ function AppInner() {
         {/* Subtle ambient floating particles */}
         <AmbientParticles />
 
-        <SafeAreaView 
-          edges={['top']} 
-          pointerEvents="box-none"
-        >
+        <TopInset>
         {prayerState.loading ? (
           <View style={{ paddingVertical: 16 }}>
             <ActivityIndicator size="small" color="#8b7355" />
@@ -5746,7 +5733,7 @@ function AppInner() {
             userName={userName}
           />
         )}
-        </SafeAreaView>
+        </TopInset>
       </View>
       )}
 
@@ -5822,8 +5809,10 @@ function AppInner() {
             it. The bar stays mounted (invisible, untouchable) underneath so the
             slot keeps its height and the garden never shifts when the mode
             starts or ends. */}
-        {activeTab === 'garden' && !screenshotChromeHidden && (isResting || (!prayerState.loading && prayerState.timings)) && (
-          <View>
+        {/* display: 'none' on the other tabs, so it gives up its space without
+            being rebuilt (and its blur redrawn) on every return. */}
+        {!screenshotChromeHidden && (isResting || (!prayerState.loading && prayerState.timings)) && (
+          <View collapsable={false} style={{ display: activeTab === 'garden' ? 'flex' : 'none' }}>
             {!prayerState.loading && prayerState.timings ? (
               <Animated.View
                 pointerEvents={isResting ? 'none' : 'auto'}

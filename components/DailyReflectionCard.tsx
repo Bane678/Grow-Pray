@@ -175,7 +175,8 @@ export const DailyReflectionCard = React.memo(function DailyReflectionCard({
         toggleSave={toggleSave}
         saveAnnotation={saveAnnotation}
         isPremium={isPremium}
-        onOpenPaywall={onOpenPaywall}
+        // iOS will not present the Premium page while the hub is still up.
+        onOpenPaywall={(reason) => { setHubOpen(false); setTimeout(() => onOpenPaywall?.(reason), 600); }}
       />
 
       {/* Off-screen render surface for the exported share image */}

@@ -2825,10 +2825,11 @@ export const GardenScene = React.memo(function GardenScene({
     // Delayed 80ms on freeze to filter transient flickers from notifications.
     const gardenOpacity = useRef(new Animated.Value(frozen ? 0 : 1)).current;
     const frozenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    // useLayoutEffect, not useEffect: the incoming tab page's opacity is applied
-    // during React's commit, so a plain effect would land a frame later and the
-    // garden would still be painted underneath the translucent page for that
-    // frame. Committing the hide synchronously puts both on the same frame.
+    // This value is NOT what hides the garden on a tab switch. A native-driven
+    // value reaches the screen in its own message, which can land a frame or more
+    // after React's commit, and the tab pages are translucent, so the garden
+    // showed through them until it did. `hideImmediately` is a plain style on the
+    // wrapper in the render below, so it arrives with the page itself.
     useLayoutEffect(() => {
         if (frozen) {
             // Touch is detached on the same tick (see pointerEvents below), but
@@ -2843,9 +2844,9 @@ export const GardenScene = React.memo(function GardenScene({
             dragX.setValue(0);
             dragY.setValue(0);
             if (hideImmediately) {
-                // Tab switch: no debounce. Anything later than this frame is
-                // visible through the translucent page that just appeared.
-                gardenOpacity.setValue(0);
+                // Tab switch: the wrapper below hides the garden, so this only
+                // makes sure it is ready to be shown again on the way back.
+                gardenOpacity.setValue(1);
             } else {
                 frozenTimerRef.current = setTimeout(() => {
                     Animated.timing(gardenOpacity, { toValue: 0, duration: 0, useNativeDriver: true }).start();
@@ -3212,6 +3213,8 @@ export const GardenScene = React.memo(function GardenScene({
                 <CloudDrift isDay={isDay} />
             </View>
 
+            {/* Everything that must vanish on the frame a tab page appears. */}
+            <View collapsable={false} style={{ flex: 1, opacity: hideImmediately ? 0 : 1 }}>
             <GestureDetector gesture={doubleTapGesture}>
             <PanGestureHandler
                 ref={panRef}
@@ -3302,7 +3305,7 @@ export const GardenScene = React.memo(function GardenScene({
                 <FallingLeaves count={leafCount} />
             </Animated.View>
             )}
-
+            </View>
         </GestureHandlerRootView>
     );
 });

@@ -1171,7 +1171,8 @@ export function ShopModal({
       purchasing={purchasing === detailTree.id}
       onClose={() => setDetailTree(null)}
       onBuy={() => handlePurchase(detailTree)}
-      onPremiumTap={onPremiumTap}
+      // iOS will not present the Premium page while this sheet is still up.
+      onPremiumTap={() => { setDetailTree(null); setTimeout(() => onPremiumTap?.(), 500); }}
     />
   ) : null;
 
