@@ -2741,6 +2741,17 @@ function AppInner() {
   // Track which tabs have been opened at least once - mount lazily, keep alive after
   const visitedTabs = useRef<Set<string>>(new Set()).current;
   if (activeTab !== 'garden') visitedTabs.add(activeTab);
+  // Settings is built quietly once the garden has settled, so the first visit
+  // only has to reveal it. Built on the tap, it arrived in visible stages.
+  const [, setSettingsBuilt] = useState(false);
+  useEffect(() => {
+    if (!appFullyReady || showOnboarding !== false) return;
+    const t = setTimeout(() => {
+      visitedTabs.add('settings');
+      setSettingsBuilt(true);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [appFullyReady, showOnboarding, visitedTabs]);
 
   // Name captured during onboarding, shown as the garden greeting.
   // Re-read when onboarding finishes so it appears without an app restart.
@@ -5547,9 +5558,21 @@ function AppInner() {
       </Modal>
       )}
 
-      {/* Tab page views - lazy mount on first visit, then keep alive + frozen when hidden */}
+      {/* The solid navy behind Settings. Always mounted, so covering the garden is a
+          single opacity change. It runs past the bottom because the content area
+          grows when the prayer bar leaves. */}
+      <View
+        collapsable={false}
+        pointerEvents="none"
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: -400, backgroundColor: THEME.bg, opacity: activeTab === 'settings' ? 1 : 0 }}
+      />
+
+      {/* Tab page views - lazy mount on first visit, then keep alive + frozen when hidden.
+          collapsable={false} on each: React Native otherwise drops the wrapper the
+          moment its opacity is 1 and re-attaches the whole page to its parent on
+          every visit, which can show whatever is behind for a frame. */}
       {visitedTabs.has('shop') && (
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'shop' ? 1 : 0 }} pointerEvents={activeTab === 'shop' ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'shop' ? 1 : 0 }} pointerEvents={activeTab === 'shop' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'shop'}>
           <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
             <ShopModal
@@ -5575,7 +5598,7 @@ function AppInner() {
         </View>
       )}
       {visitedTabs.has('challenges') && (
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'challenges' ? 1 : 0 }} pointerEvents={activeTab === 'challenges' ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'challenges' ? 1 : 0 }} pointerEvents={activeTab === 'challenges' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'challenges'}>
           <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
             <ChallengesModal
@@ -5590,7 +5613,7 @@ function AppInner() {
         </View>
       )}
       {visitedTabs.has('history') && (
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'history' ? 1 : 0 }} pointerEvents={activeTab === 'history' ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'history' ? 1 : 0 }} pointerEvents={activeTab === 'history' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'history'}>
           {/* History's scrim is darker than the other tabs (0.88 vs 0.75) so its faint
               grid/grey text stays legible over the bright daytime sky. Applied to this
@@ -5612,7 +5635,7 @@ function AppInner() {
         </View>
       )}
       {visitedTabs.has('dhikr') && (
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'dhikr' ? 1 : 0 }} pointerEvents={activeTab === 'dhikr' ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'dhikr' ? 1 : 0 }} pointerEvents={activeTab === 'dhikr' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'dhikr'}>
           <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: 'rgba(10,14,28,0.75)' }}>
             <DhikrScreen
@@ -5626,7 +5649,7 @@ function AppInner() {
         </View>
       )}
       {visitedTabs.has('settings') && (
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'settings' ? 1 : 0 }} pointerEvents={activeTab === 'settings' ? 'auto' : 'none'}>
+      <View collapsable={false} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: activeTab === 'settings' ? 1 : 0 }} pointerEvents={activeTab === 'settings' ? 'auto' : 'none'}>
         <FreezeWhenHidden visible={activeTab === 'settings'}>
           {/* Solid, unlike the other tabs: Settings looks the same day and night. */}
           <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: THEME.bg }}>

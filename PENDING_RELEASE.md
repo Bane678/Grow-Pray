@@ -34,6 +34,7 @@ the old app first, or the garden goes with it.
 
 **The new Settings page**
 
+- [ ] Close the app fully and open it. Wait a few seconds, then tap the Settings cog. The page goes straight to navy and its contents fade in, with no flash of the garden. Go back and open it a few more times: the same each time.
 - [ ] Grow Pray Premium is a solid card with the trees standing on it, and the back arrow sits in a circle. Tap the card: the Premium page opens.
 - [ ] The three trees sway and each drops its own leaves. The page is the same solid navy by day and by night.
 - [ ] Tap Asr time. A small dark menu opens. Choose Hanafi, check the Asr time moves later, then change it back.

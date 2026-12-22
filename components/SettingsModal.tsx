@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  Easing,
   Linking,
   PanResponder,
   StyleSheet,
@@ -207,11 +208,20 @@ export const SettingsModal = memo(function SettingsModal({
     }),
   ).current;
 
-  // The page stays mounted, so put it back in place once it is out of sight.
+  // The navy page appears at once and its contents fade in over it. Everything
+  // is put back once out of sight, so the next visit starts from clear navy.
   const tabVisible = useTabVisible();
+  const shown = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (!tabVisible) slide.setValue(0);
-  }, [tabVisible, slide]);
+    if (!tabVisible) {
+      slide.setValue(0);
+      shown.setValue(0);
+      return;
+    }
+    const fade = Animated.timing(shown, { toValue: 1, duration: 180, easing: Easing.out(Easing.quad), useNativeDriver: true });
+    fade.start();
+    return () => fade.stop();
+  }, [tabVisible, slide, shown]);
 
   // The trees share a line with the title. On a narrow phone they give way.
   const treeScale = Math.min(1, (width - 182) / 211);
@@ -233,7 +243,7 @@ export const SettingsModal = memo(function SettingsModal({
 
   return (
     <View style={s.page} {...edgeSwipe.panHandlers}>
-      <Animated.View style={{ flex: 1, transform: [{ translateX: slide }] }}>
+      <Animated.View style={{ flex: 1, opacity: shown, transform: [{ translateX: slide }] }}>
         <Animated.ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={s.content}
