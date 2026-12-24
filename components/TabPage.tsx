@@ -2,6 +2,8 @@ import React, { useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { TabVisibilityContext } from './TabVisibility';
+import { TAB_BAR_HEIGHT } from './pages/kit';
+import { SkyShade } from './pages/Reading';
 
 // Freezes children when hidden - prevents re-renders of invisible tab pages
 // so the JS thread stays responsive on the active tab.  Images inside the
@@ -23,10 +25,13 @@ function FreezeWhenHidden({ visible, children }: { visible: boolean; children: R
  *
  * The notch is cleared with padding rather than a SafeAreaView, which only
  * learns its inset after it is on screen and shifts the page down a frame late.
+ *
+ * Without a colour of its own the page sits straight on the sky, and runs on
+ * halfway behind the tabs, so its cards slide under them and stop out of sight.
  */
 export function TabPage({ visible, backgroundColor, children }: {
   visible: boolean;
-  backgroundColor: string;
+  backgroundColor?: string;
   children: React.ReactNode;
 }) {
   const { top } = useSafeAreaInsets();
@@ -34,8 +39,9 @@ export function TabPage({ visible, backgroundColor, children }: {
     <View
       collapsable={false}
       pointerEvents={visible ? 'auto' : 'none'}
-      style={[StyleSheet.absoluteFill, { opacity: visible ? 1 : 0, paddingTop: top, backgroundColor }]}
+      style={[StyleSheet.absoluteFill, { opacity: visible ? 1 : 0, paddingTop: top }, backgroundColor ? { backgroundColor } : { bottom: -TAB_BAR_HEIGHT / 2 }]}
     >
+      {!backgroundColor && <SkyShade />}
       <FreezeWhenHidden visible={visible}>{children}</FreezeWhenHidden>
     </View>
   );

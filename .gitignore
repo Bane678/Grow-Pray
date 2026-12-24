@@ -55,3 +55,6 @@ marketing/out/
 marketing/models/
 scripts/__pycache__/
 marketing/cache/
+marketing/viral_ads/out/
+marketing/viral_ads/niche_scan.csv
+marketing/ready-to-post/

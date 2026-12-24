@@ -1,7 +1,7 @@
 # Landing Page Versions
 
 `index.html` is the **active** page (the one that gets deployed/previewed).
-The three versions live as standalone files in the project root — each is fully
+The older versions live as standalone files in the project root — each is fully
 self-contained and can also be opened directly in a browser.
 
 | Version | File | Design |
@@ -9,8 +9,10 @@ self-contained and can also be opened directly in a browser.
 | **v1 — Original** | `index-v1-original.html` | The original night-garden page (as of commit `ff40c2a`): fixed starfield, feature rows, tree shelf. No pricing/FAQ/testimonials. |
 | **v2 — Night Conversion** | `index-v2-night-conversion.html` | Same night-sky identity as v1, restructured as a conversion funnel: trust strip, testimonials, 3-step "how it works", prayer timeline, feature grid, pricing cards, FAQ, sticky mobile CTA. |
 | **v3 — Day Journey** | `index-v3-day-journey.html` | Full redesign. The page travels through one prayer day: dawn (Fajr) hero at the top → midday features → golden-hour (Maghrib) pricing → starry night (Isha) FAQ and final CTA. Chapter medallions made from the prayer-scene art mark each stop. |
+| **v4: Night Garden** | `index-v4-night-garden.html` | v2 with its wording corrected. Never published. |
+| **v5: One garden, one day** | `index.html` | The active page, built 24 December 2026. Painted garden, one sky from morning to night, real app pages. Its pictures are in `web-assets/home/`. |
 
-**Currently active: v2 — Night Conversion**
+**Currently active: v5, live on growpray.com since 24 December 2026.** The live copy leaves out Period Mode, iPhone backup, the second reminder and "made up" prayers until 1.0.1 is released. This file includes them.
 
 ## How to switch
 

@@ -60,9 +60,9 @@ export const BOOST_CATALOG: BoostDefinition[] = [
   },
   {
     id: 'noor',
-    name: 'Divine Noor',
+    name: 'Lantern',
     icon: '🌟',
-    description: 'The light of Noor fills your garden for 48 hours. +100% XP & +3 coins per prayer.',
+    description: 'A warm lantern lights your garden for 48 hours. +100% XP & +3 coins per prayer.',
     price: 350,
     xpBonus: 1.0,
     coinBonus: 3,

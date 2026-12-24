@@ -15,6 +15,7 @@ import {
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MenuView } from '@react-native-menu/menu';
 import * as Haptics from 'expo-haptics';
+import { setGardenSounds, setSoundEffects, useSoundSettings } from '../lib/sounds';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { Madhab } from '../hooks/usePrayerTimes';
 import { FONTS } from '../theme/typography';
@@ -122,6 +123,7 @@ export const SettingsModal = memo(function SettingsModal({
   onReplayTutorial,
 }: SettingsModalProps) {
   const { width } = useWindowDimensions();
+  const sounds = useSoundSettings();
   const [restoringPurchases, setRestoringPurchases] = useState(false);
   const [locationOpen, setLocationOpen] = useState(false);
 
@@ -320,6 +322,31 @@ export const SettingsModal = memo(function SettingsModal({
                 thumbColor="#ffffff"
                 accessibilityLabel="Prayer reminders"
                 // React Native pins switches to the top of the row otherwise.
+                style={{ alignSelf: 'center' }}
+              />
+            </RowBody>
+          </Group>
+
+          <Group heading="Sound" footer="Both stay quiet when your phone is on silent.">
+            <RowBody icon="speaker.wave.2.fill" label="Sound effects" end="none">
+              <Switch
+                value={sounds.effects}
+                onValueChange={(on) => { Haptics.selectionAsync(); setSoundEffects(on); }}
+                trackColor={{ false: '#3a435c', true: '#d99a6c' }}
+                ios_backgroundColor={sounds.effects ? undefined : '#3a435c'}
+                thumbColor="#ffffff"
+                accessibilityLabel="Sound effects"
+                style={{ alignSelf: 'center' }}
+              />
+            </RowBody>
+            <RowBody icon="bird.fill" label="Garden sounds" end="none">
+              <Switch
+                value={sounds.garden}
+                onValueChange={(on) => { Haptics.selectionAsync(); setGardenSounds(on); }}
+                trackColor={{ false: '#3a435c', true: '#d99a6c' }}
+                ios_backgroundColor={sounds.garden ? undefined : '#3a435c'}
+                thumbColor="#ffffff"
+                accessibilityLabel="Garden sounds"
                 style={{ alignSelf: 'center' }}
               />
             </RowBody>

@@ -5,10 +5,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Asset } from 'expo-asset';
 
 import { type PrayerDeadlines, type ComputedDay } from './usePrayerTimes';
-import { deadlineWarnings, startAlerts } from '../lib/prayerCalc';
+import { deadlineWarnings, scheduleDays, secondReminders, startAlerts } from '../lib/prayerCalc';
+import { DEADLINE_WARNING_MINUTES, ISHA_LATER, PRAYER_MESSAGES, deadlineMessage } from '../lib/reminderWords';
+import { readSecondReminders } from '../lib/onboarding';
 
 const NOTIFICATIONS_KEY = '@GrowPray:notificationsEnabled';
 const REFLECTION_REMINDER_KEY = '@GrowPray:reflectionReminder';
+/** The prayers chosen in onboarding for a second reminder every day. */
+const SECOND_REMINDERS_KEY = '@GrowPray:secondReminders';
 const REFLECTION_REMINDER_ID = 'daily-reflection';
 const REFLECTION_REMINDER_HOUR = 9; // 9:00 local
 
@@ -55,9 +59,6 @@ async function getPrayerIconUri(prayer: string): Promise<string | null> {
   }
 }
 
-// Warning before prayer deadline ends (minutes)
-const DEADLINE_WARNING_MINUTES = 10;
-
 // Fixed identifiers for decay notifications so we can cancel/replace them by ID
 const DECAY_WARN_ID = 'garden-decay-warn';
 const DECAY_CRITICAL_ID = 'garden-decay-critical';
@@ -75,23 +76,22 @@ const DECAY_CRITICAL_ID = 'garden-decay-critical';
 // resets itself the moment they come back. No server, no device tokens, and
 // nothing about the user ever leaves the phone.
 //
-// Deliberately sparse - four over a month - and never accusatory. Onboarding
-// promises gentle reminders and that every prayer is a fresh start, so these
-// invite a return rather than tallying what was missed. Two carry an
-// authenticated narration; the other two stay concrete about what is waiting.
+// Deliberately sparse - four over a month. The first two are short and urgent,
+// as the owner asked, and must stay true: one prayer does not bring a garden
+// back (lib/gardenFade). The last two carry an authenticated narration.
 //
 // ⚠️ Any narration added here must be sahih or hasan with a real citation, the
 // same bar as data/hadith.ts. Do not add anything you have not verified.
 const WIN_BACK_LADDER: { days: number; title: string; body: string }[] = [
   {
     days: 4,
-    title: 'Your sapling is waiting',
-    body: 'One prayer brings it back to life.',
+    title: 'Your garden is decaying',
+    body: 'Every prayer brings some back.',
   },
   {
     days: 8,
-    title: 'Your garden has gone quiet',
-    body: 'Your trees are still standing. Pick up wherever you are.',
+    title: 'Your garden needs you',
+    body: "It's been over a week.",
   },
   {
     days: 15,
@@ -104,30 +104,6 @@ const WIN_BACK_LADDER: { days: number; title: string; body: string }[] = [
     body: '"Despair not of the Mercy of Allah." - Qur\'an 39:53',
   },
 ];
-
-// Prayer-specific messages
-const PRAYER_MESSAGES: Record<string, { title: string; body: string }> = {
-  Fajr: {
-    title: 'Time for Fajr',
-    body: 'The early morning is a blessed time. Rise and pray.',
-  },
-  Dhuhr: {
-    title: 'Time for Dhuhr',
-    body: 'Step away for a moment and return to what matters most.',
-  },
-  Asr: {
-    title: 'Time for Asr',
-    body: 'The Prophet ﷺ warned you not to neglect this prayer. Answer the call.',
-  },
-  Maghrib: {
-    title: 'Time for Maghrib',
-    body: 'The day draws to a close. Hasten to your prayer.',
-  },
-  Isha: {
-    title: 'Time for Isha',
-    body: 'As night settles, close your day with dhikr and prayer.',
-  },
-};
 
 export function useNotifications(
   timings: PrayerTimings | null,
@@ -357,8 +333,8 @@ export function useNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: DECAY_WARN_ID,
           content: {
-            title: 'Your garden needs care',
-            body: "You haven't prayed today - your garden will start withering soon.",
+            title: 'Keep your garden green',
+            body: 'Mark your next prayer to keep it growing.',
             data: { type: 'decay-warning' },
             sound: 'default',
             ...(Platform.OS === 'android' && { channelId: 'garden-decay' }),
@@ -374,8 +350,8 @@ export function useNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: DECAY_CRITICAL_ID,
           content: {
-            title: 'Your garden is withering',
-            body: 'A ring of tiles is dying. Pray to restore your garden.',
+            title: 'Your garden is dying',
+            body: 'Mark a prayer now to save it.',
             data: { type: 'decay-critical' },
             sound: 'default',
             ...(Platform.OS === 'android' && { channelId: 'garden-decay' }),
@@ -608,8 +584,24 @@ export function useNotifications(
       //
       // The window is refreshed on every launch, so in practice it is topped back
       // up to its full length long before it runs out.
-      await schedulePrayerStarts(window, timings, completed, resumeAt, isStale);
+      const second = readSecondReminders(await AsyncStorage.getItem(SECOND_REMINDERS_KEY).catch(() => null));
+      const days = window?.slice(0, scheduleDays(second.length)) ?? null;
+      await schedulePrayerStarts(days, timings, completed, resumeAt, isStale);
       if (isStale()) return;
+
+      for (const { prayer, dayKey, at } of secondReminders(days, second, completed, completedDay ?? null, now, DEADLINE_WARNING_MINUTES, resumeAt)) {
+        if (isStale()) return;
+        await Notifications.scheduleNotificationAsync({
+          identifier: `prayer-second-${prayer}-${dayKey}`,
+          content: {
+            ...(prayer === 'Isha' ? ISHA_LATER : deadlineMessage(prayer)),
+            data: { prayer, type: 'deadline-warning', dayKey },
+            sound: 'default',
+            ...(Platform.OS === 'android' && { channelId: 'prayer-reminders' }),
+          },
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+        });
+      }
 
       // Covers the stretch beyond the prayer window, where the app would
       // otherwise say nothing at all.
@@ -625,8 +617,7 @@ export function useNotifications(
         await Notifications.scheduleNotificationAsync({
           identifier: `prayer-deadline-${prayer}`,
           content: {
-            title: `${DEADLINE_WARNING_MINUTES} min left for ${prayer}`,
-            body: `Don't break your streak - complete ${prayer} now!`,
+            ...deadlineMessage(prayer),
             data: { prayer, type: 'deadline-warning' },
             sound: 'default',
             ...(Platform.OS === 'android' && { channelId: 'prayer-reminders' }),
@@ -647,6 +638,7 @@ export function useNotifications(
         // wrong hour.
         for (const { prayer, at } of deadlineWarnings(window, completed, now, DEADLINE_WARNING_MINUTES, completedDay)) {
           if (isStale()) return;
+          if (second.includes(prayer)) continue; // already booked above
           await scheduleDeadlineWarning(prayer, at);
         }
       } else {

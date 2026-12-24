@@ -40,6 +40,8 @@ const FALLBACK: Partial<Record<SFSymbol, React.ComponentProps<typeof MaterialCom
   'location.fill': 'navigation-variant',
   'sun.max.fill': 'white-balance-sunny',
   'bell.fill': 'bell',
+  'speaker.wave.2.fill': 'volume-high',
+  'bird.fill': 'bird',
   'person.fill': 'account',
   'moon.fill': 'moon-waning-crescent',
   'play.circle.fill': 'play-circle',

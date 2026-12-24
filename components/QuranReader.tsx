@@ -1,14 +1,8 @@
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  FlatList,
-  Linking,
-} from 'react-native';
+import { FlatList, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONTS } from '../theme/typography';
 import {
   getSurahs,
@@ -20,8 +14,9 @@ import {
   BISMILLAH,
 } from '../data/quran';
 import type { ReadingState } from '../hooks/useReading';
+import { PageBar, SkyButton, themed, usePalette } from './pages/kit';
+import { Bookmarks, GoOn, Paper, SizeControls, VerseButton, type ReadingSize } from './pages/Reading';
 
-const ACCENT = '#e8a87c';
 const TOTAL_SURAHS = 114;
 
 interface QuranReaderProps {
@@ -29,128 +24,79 @@ interface QuranReaderProps {
   toggleSave: (id: string) => void;
   /** Open the annotation editor for an already-saved ayah. */
   onOpenAnnotate: (id: string) => void;
+  onClose: () => void;
   /** Reading position + bookmarks. Both free; the heart stays premium. */
   reading: ReadingState;
+  size: ReadingSize;
 }
 
-// ── One surah row in the index ──────────────────────────────────────────────
-const SurahRow = React.memo(function SurahRow({
-  surah,
-  onPress,
-  resumeAyah,
-  bookmarkCount,
-}: {
+/** Letters and numbers only, so "al kahf", "Al-Kahf" and "kahf" all find it. */
+const plain = (t: string) => t.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const SurahRow = React.memo(function SurahRow({ surah, onPress, resumeAyah, bookmarkCount }: {
   surah: QuranSurah;
   onPress: (s: QuranSurah, ayah?: number) => void;
   /** Set when this is the surah last read, and past its first ayah. */
   resumeAyah: number | null;
   bookmarkCount: number;
 }) {
+  const s = useStyles();
+  const notes = [
+    resumeAyah != null && `at ayah ${resumeAyah}`,
+    bookmarkCount > 0 && `${bookmarkCount} bookmark${bookmarkCount === 1 ? '' : 's'}`,
+  ].filter(Boolean).join(', ');
   return (
-    <TouchableOpacity style={styles.surahRow} onPress={() => onPress(surah)} activeOpacity={0.8}>
-      <View style={styles.surahNum}>
-        <Text style={styles.surahNumText}>{surah.id}</Text>
-      </View>
+    <TouchableOpacity style={s.surah} onPress={() => onPress(surah)} activeOpacity={0.7} accessibilityRole="button">
+      <Text style={s.surahNumber}>{surah.id}</Text>
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={styles.surahName}>{surah.transliteration}</Text>
-        <Text style={styles.surahMeta}>
-          {surah.translation} · {surah.total_verses} verses
-        </Text>
-        {/* Only the two states worth their own row: mid-read, and bookmarked. */}
-        {(resumeAyah != null || bookmarkCount > 0) && (
-          <View style={styles.rowTags}>
-            {resumeAyah != null && (
-              <View style={styles.rowTag}>
-                <MaterialCommunityIcons name="book-clock-outline" size={11} color={ACCENT} />
-                <Text style={styles.rowTagText}>ayah {resumeAyah}</Text>
-              </View>
-            )}
-            {bookmarkCount > 0 && (
-              <View style={styles.rowTag}>
-                <MaterialCommunityIcons name="bookmark" size={11} color={ACCENT} />
-                <Text style={styles.rowTagText}>{bookmarkCount}</Text>
-              </View>
-            )}
-          </View>
-        )}
+        <Text style={s.surahName}>{surah.transliteration}</Text>
+        <Text style={s.surahNote}>{surah.translation}, {surah.total_verses} ayat</Text>
+        {!!notes && <Text style={s.surahMark}>{notes[0].toUpperCase() + notes.slice(1)}</Text>}
       </View>
-      <Text style={styles.surahArabic}>{surah.name}</Text>
+      <Text style={s.surahArabic}>{surah.name}</Text>
     </TouchableOpacity>
   );
 });
 
-// ── One ayah row in the reader ──────────────────────────────────────────────
-const VerseRow = React.memo(function VerseRow({
-  verse,
-  surahNum,
-  saved,
-  bookmarked,
-  onToggleSave,
-  onToggleBookmark,
-  onAnnotate,
-}: {
+const VerseRow = React.memo(function VerseRow({ verse, surahNum, scale, saved, bookmarked, onToggleSave, onToggleBookmark, onAnnotate }: {
   verse: QuranVerse;
   surahNum: number;
+  scale: number;
   saved: boolean;
   bookmarked: boolean;
   onToggleSave: (id: string) => void;
   onToggleBookmark: (id: string) => void;
   onAnnotate: (id: string) => void;
 }) {
+  const s = useStyles();
+  const p = usePalette();
   const id = ayahId(surahNum, verse.id);
   return (
-    <View style={[styles.verseRow, bookmarked && styles.verseRowBookmarked]}>
-      <View style={styles.verseTop}>
-        <View style={styles.verseChip}>
-          <Text style={styles.verseChipText}>{surahNum}:{verse.id}</Text>
-        </View>
-        <View style={styles.verseActions}>
-          {saved && (
-            <TouchableOpacity
-              onPress={() => onAnnotate(id)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              activeOpacity={0.7}
-            >
-              <MaterialCommunityIcons name="draw" size={17} color={ACCENT} />
-            </TouchableOpacity>
-          )}
-          {/* Bookmark means "come back here" - free, and deliberately distinct
-              from the heart, which curates the premium Reflections collection. */}
-          <TouchableOpacity
-            onPress={() => onToggleBookmark(id)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
-          >
-            <MaterialCommunityIcons
-              name={bookmarked ? 'bookmark' : 'bookmark-outline'}
-              size={18}
-              color={bookmarked ? ACCENT : 'rgba(232,224,214,0.35)'}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => onToggleSave(id)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            activeOpacity={0.7}
-          >
-            <MaterialCommunityIcons
-              name={saved ? 'heart' : 'heart-outline'}
-              size={18}
-              color={saved ? '#f87171' : 'rgba(232,224,214,0.35)'}
-            />
-          </TouchableOpacity>
-        </View>
+    <View style={s.verse}>
+      <Text style={[s.verseArabic, { fontSize: 28 * scale, lineHeight: 54 * scale }]}>{verse.text}</Text>
+      <Text style={[s.verseEnglish, { fontSize: 16.5 * scale, lineHeight: 25 * scale }]}>
+        <Text style={s.verseNumber}>{verse.id}</Text>{'  '}{verse.translation}
+      </Text>
+      <View style={s.verseButtons}>
+        {saved && <VerseButton icon="draw" label={`Write on ayah ${verse.id}`} on onPress={() => onAnnotate(id)} />}
+        {/* Bookmark means "come back here" - free, and deliberately distinct
+            from the heart, which curates the premium Saved collection. */}
+        <VerseButton icon={bookmarked ? 'bookmark' : 'bookmark-outline'} label={`Bookmark ayah ${verse.id}`} on={bookmarked} onPress={() => onToggleBookmark(id)} />
+        <VerseButton icon={saved ? 'heart' : 'heart-outline'} label={`Save ayah ${verse.id}`} on={saved} colour={p.heart} onPress={() => onToggleSave(id)} />
       </View>
-      <Text style={styles.verseArabic}>{verse.text}</Text>
-      <Text style={styles.verseTranslation}>{verse.translation}</Text>
     </View>
   );
 });
 
-export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: QuranReaderProps) {
+export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, onClose, reading, size }: QuranReaderProps) {
+  const s = useStyles();
+  const p = usePalette();
+  const { bottom } = useSafeAreaInsets();
   // Loads the bundled dataset on first render of the Qur'an tab (lazy).
   const surahs = useMemo(() => getSurahs(), []);
   const [active, setActive] = useState<QuranSurah | null>(null);
-  const [bookmarksOpen, setBookmarksOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [sizing, setSizing] = useState(false);
   const listRef = useRef<FlatList<QuranVerse>>(null);
 
   // The ayah index the reader should land on once the list has mounted. Set
@@ -303,6 +249,7 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
       <VerseRow
         verse={item}
         surahNum={active!.id}
+        scale={size.scale}
         saved={isSaved(ayahId(active!.id, item.id))}
         bookmarked={bookmarkedIds.has(ayahId(active!.id, item.id))}
         onToggleSave={onToggleSave}
@@ -310,197 +257,125 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
         onAnnotate={onOpenAnnotate}
       />
     ),
-    [active, isSaved, bookmarkedIds, onToggleSave, onToggleBookmark, onOpenAnnotate],
+    [active, size.scale, isSaved, bookmarkedIds, onToggleSave, onToggleBookmark, onOpenAnnotate],
   );
 
-  // ── Surah index ──
+  const wanted = plain(search);
+  const found = useMemo(
+    () => (wanted ? surahs.filter((x) => String(x.id) === wanted || plain(x.transliteration).includes(wanted) || plain(x.translation).includes(wanted)) : surahs),
+    [wanted, surahs],
+  );
+
+  // ── All the surahs ──
   if (!active) {
     return (
-      <FlatList
-        style={styles.fill}
-        data={surahs}
-        keyExtractor={(s) => String(s.id)}
-        renderItem={renderSurah}
-        extraData={[resume, bookmarkCounts]}
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={16}
-        windowSize={7}
-        removeClippedSubviews
-        contentContainerStyle={{ paddingBottom: 40 }}
-        ListHeaderComponent={
-          <View>
-            {/* The most useful thing the index can offer: get me back to where
-                I stopped, without having to remember the number. */}
-            {resumeSurah && resume ? (
-              <TouchableOpacity
-                style={styles.resumeCard}
-                onPress={() => openSurah(resumeSurah, resume.ayah)}
-                activeOpacity={0.85}
-              >
-                <View style={styles.resumeIcon}>
-                  <MaterialCommunityIcons name="book-open-page-variant" size={18} color="#0f1526" />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.resumeLabel}>Continue reading</Text>
-                  <Text style={styles.resumeWhere} numberOfLines={1}>
-                    {resumeSurah.transliteration} · ayah {resume.ayah} of {resumeSurah.total_verses}
-                  </Text>
-                </View>
-                <MaterialCommunityIcons name="chevron-right" size={22} color={ACCENT} />
-              </TouchableOpacity>
-            ) : null}
-
-            {/* Placing a bookmark is only half of it - without somewhere that
-                jumps straight back, finding ayah 217 of Al-Baqarah again still
-                means scrolling. Collapsed by default so the index stays an
-                index, and at the TOP because a panel below 114 rows may as
-                well not exist. */}
-            {quranBookmarks.length > 0 && (
-              <View style={styles.bmBlock}>
-                <TouchableOpacity
-                  style={styles.bmHeader}
-                  onPress={() => { Haptics.selectionAsync(); setBookmarksOpen((v) => !v); }}
-                  activeOpacity={0.8}
-                >
-                  <MaterialCommunityIcons name="bookmark-multiple-outline" size={16} color={ACCENT} />
-                  <Text style={styles.bmHeaderText}>Bookmarks · {quranBookmarks.length}</Text>
-                  <MaterialCommunityIcons
-                    name={bookmarksOpen ? 'chevron-up' : 'chevron-down'}
-                    size={20}
-                    color={ACCENT}
+      <>
+        <PageBar title="Qur’an" onBack={onClose} backLabel="Back to Read" />
+        <Paper>
+          <FlatList
+            data={found}
+            keyExtractor={(x) => String(x.id)}
+            renderItem={renderSurah}
+            extraData={[resume, bookmarkCounts]}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            initialNumToRender={14}
+            windowSize={7}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: bottom + 24 }}
+            ListHeaderComponent={
+              <View style={{ paddingBottom: 6 }}>
+                <View style={s.search}>
+                  <MaterialCommunityIcons name="magnify" size={22} color={p.dim} />
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Find a surah"
+                    placeholderTextColor={p.dim}
+                    style={s.searchText}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                    clearButtonMode="while-editing"
+                    accessibilityLabel="Find a surah by name or number"
                   />
-                </TouchableOpacity>
-                {bookmarksOpen && quranBookmarks.map((b) => (
-                  <TouchableOpacity
-                    key={b.id}
-                    style={styles.bmRow}
-                    onPress={() => openSurah(b.surah, b.ayah)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.bmRef}>{b.surah.id}:{b.ayah}</Text>
-                    <Text style={styles.bmName} numberOfLines={1}>{b.surah.transliteration}</Text>
-                    <TouchableOpacity
-                      onPress={() => onToggleBookmark(b.id)}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                      activeOpacity={0.7}
-                    >
-                      <MaterialCommunityIcons name="close" size={16} color="rgba(232,224,214,0.4)" />
-                    </TouchableOpacity>
-                  </TouchableOpacity>
-                ))}
+                </View>
+                {!wanted && resumeSurah && resume && (
+                  <GoOn
+                    label="Continue reading"
+                    where={`${resumeSurah.transliteration}, ayah ${resume.ayah} of ${resumeSurah.total_verses}`}
+                    icon="chevron-right"
+                    onPress={() => openSurah(resumeSurah, resume.ayah)}
+                  />
+                )}
+                {!wanted && (
+                  <Bookmarks
+                    items={quranBookmarks.map((b) => ({ id: b.id, place: `${b.surah.id}:${b.ayah}`, name: b.surah.transliteration }))}
+                    onOpen={(id) => { const b = quranBookmarks.find((x) => x.id === id); if (b) openSurah(b.surah, b.ayah); }}
+                    onRemove={onToggleBookmark}
+                  />
+                )}
               </View>
-            )}
-
-            {quranBookmarks.length > 0 || resumeSurah ? <View style={{ height: 12 }} /> : null}
-          </View>
-        }
-        ListFooterComponent={<TextCredit />}
-      />
+            }
+            ListEmptyComponent={<Text style={s.none}>No surah by that name. Try part of the name, or its number.</Text>}
+            ListFooterComponent={<TextCredit />}
+          />
+        </Paper>
+      </>
     );
   }
 
-  // ── Reader ──
+  // ── One surah ──
   const showBismillah = active.id !== 1 && active.id !== 9;
   const prevSurah = active.id > 1 ? surahs[active.id - 2] : null;
   const nextSurah = active.id < TOTAL_SURAHS ? surahs[active.id] : null;
 
   return (
-    <View style={styles.fill}>
-      <View style={styles.readerHeader}>
-        <TouchableOpacity
-          onPress={backToIndex}
-          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          style={styles.backBtn}
-          activeOpacity={0.8}
-        >
-          <MaterialCommunityIcons name="format-list-bulleted" size={20} color="#e8e0d6" />
-        </TouchableOpacity>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.readerTitle} numberOfLines={1}>
-            {active.transliteration} <Text style={styles.readerTitleArabic}>{active.name}</Text>
-          </Text>
-          <Text style={styles.readerMeta} numberOfLines={1}>
-            {active.translation} · {active.type === 'meccan' ? 'Meccan' : 'Medinan'} · {active.total_verses} verses
-          </Text>
-        </View>
-        {/* Move between surahs without going back to the index first. */}
-        <View style={styles.navPair}>
-          <TouchableOpacity
-            onPress={() => prevSurah && openSurah(prevSurah)}
-            disabled={!prevSurah}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            style={[styles.navBtn, !prevSurah && styles.navBtnOff]}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons
-              name="chevron-left"
-              size={20}
-              color={prevSurah ? ACCENT : 'rgba(232,224,214,0.18)'}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => nextSurah && openSurah(nextSurah)}
-            disabled={!nextSurah}
-            hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
-            style={[styles.navBtn, !nextSurah && styles.navBtnOff]}
-            activeOpacity={0.8}
-          >
-            <MaterialCommunityIcons
-              name="chevron-right"
-              size={20}
-              color={nextSurah ? ACCENT : 'rgba(232,224,214,0.18)'}
-            />
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      <FlatList
-        ref={listRef}
-        style={styles.fill}
-        data={active.verses}
-        // Scoped to the surah: ayah numbers restart at 1 in every chapter, so a
-        // bare v.id made FlatList treat Ali 'Imran ayah 5 as the same row as
-        // Al-Baqarah ayah 5 - no viewability change to report, and a retained
-        // scroll offset to go with it.
-        keyExtractor={(v) => `${active.id}:${v.id}`}
-        renderItem={renderVerse}
-        extraData={[isSaved, bookmarkedIds]}
-        showsVerticalScrollIndicator={false}
-        initialNumToRender={10}
-        maxToRenderPerBatch={10}
-        windowSize={9}
-        removeClippedSubviews
-        contentContainerStyle={{ paddingBottom: 40 }}
-        viewabilityConfig={viewabilityConfig}
-        onViewableItemsChanged={onViewableItemsChanged}
-        onScrollToIndexFailed={onScrollToIndexFailed}
-        ListHeaderComponent={
-          showBismillah ? <Text style={styles.bismillah}>{BISMILLAH}</Text> : null
-        }
-        ListFooterComponent={
-          <View>
-            {/* Finishing a surah is exactly when you want the next one, so the
-                big target belongs here as well as in the header. */}
-            {nextSurah && (
-              <TouchableOpacity
-                style={styles.nextCard}
-                onPress={() => openSurah(nextSurah)}
-                activeOpacity={0.85}
-              >
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.nextLabel}>Next surah</Text>
-                  <Text style={styles.nextName} numberOfLines={1}>
-                    {nextSurah.id}. {nextSurah.transliteration} · {nextSurah.total_verses} verses
-                  </Text>
-                </View>
-                <MaterialCommunityIcons name="arrow-right" size={20} color={ACCENT} />
-              </TouchableOpacity>
-            )}
-            <TextCredit />
-          </View>
-        }
-      />
-    </View>
+    <>
+      <PageBar title={active.transliteration} onBack={backToIndex} backLabel="All surahs">
+        <SkyButton icon="format-size" label="Size of the words" selected={sizing} onPress={() => { Haptics.selectionAsync(); setSizing((v) => !v); }} />
+        <SkyButton icon="skip-previous" label="Previous surah" disabled={!prevSurah} onPress={() => prevSurah && openSurah(prevSurah)} />
+        <SkyButton icon="skip-next" label="Next surah" disabled={!nextSurah} onPress={() => nextSurah && openSurah(nextSurah)} />
+      </PageBar>
+      <Paper>
+        {sizing && <SizeControls size={size} />}
+        <FlatList
+          ref={listRef}
+          data={active.verses}
+          // Scoped to the surah: ayah numbers restart at 1 in every chapter, so a
+          // bare v.id made FlatList treat Ali 'Imran ayah 5 as the same row as
+          // Al-Baqarah ayah 5 - no viewability change to report, and a retained
+          // scroll offset to go with it.
+          keyExtractor={(v) => `${active.id}:${v.id}`}
+          renderItem={renderVerse}
+          extraData={[isSaved, bookmarkedIds, size.scale]}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={9}
+          removeClippedSubviews
+          contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: bottom + 24 }}
+          viewabilityConfig={viewabilityConfig}
+          onViewableItemsChanged={onViewableItemsChanged}
+          onScrollToIndexFailed={onScrollToIndexFailed}
+          ListHeaderComponent={
+            <View>
+              <Text style={s.about}>
+                {active.translation}, {active.type === 'meccan' ? 'Meccan' : 'Medinan'}, {active.total_verses} ayat
+              </Text>
+              {showBismillah && <Text style={s.bismillah}>{BISMILLAH}</Text>}
+            </View>
+          }
+          ListFooterComponent={
+            <View>
+              {nextSurah && (
+                <GoOn label="Next surah" where={`${nextSurah.id}. ${nextSurah.transliteration}`} icon="arrow-right" onPress={() => openSurah(nextSurah)} />
+              )}
+              <TextCredit />
+            </View>
+          }
+        />
+      </Paper>
+    </>
   );
 }
 
@@ -511,11 +386,12 @@ export function QuranReader({ isSaved, toggleSave, onOpenAnnotate, reading }: Qu
 const TANZIL_URL = 'https://tanzil.net';
 
 function TextCredit() {
+  const s = useStyles();
   return (
-    <Text style={styles.credit}>
+    <Text style={s.credit}>
       Arabic: Tanzil Project (Uthmani),{' '}
       <Text
-        style={styles.creditLink}
+        style={s.creditLink}
         onPress={() => { Linking.openURL(TANZIL_URL).catch(() => {}); }}
         accessibilityRole="link"
         accessibilityLabel="Open tanzil.net"
@@ -523,211 +399,31 @@ function TextCredit() {
       >
         tanzil.net
       </Text>
-      {' '}· English translation: Abdullah Yusuf Ali (1934), public domain
+      . English translation: Abdullah Yusuf Ali (1934), public domain
     </Text>
   );
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
+const useStyles = themed((p) => StyleSheet.create({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, height: 48, borderRadius: 15, paddingHorizontal: 13, backgroundColor: p.well },
+  searchText: { flex: 1, height: 48, fontSize: 17, color: p.ink, paddingVertical: 0 },
+  none: { fontSize: 16, lineHeight: 23, color: p.dim, textAlign: 'center', paddingVertical: 32, paddingHorizontal: 20 },
 
-  credit: {
-    fontSize: 10.5,
-    lineHeight: 15,
-    color: 'rgba(232,224,214,0.38)',
-    textAlign: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 18,
-  },
-  creditLink: { color: 'rgba(232,224,214,0.6)', textDecorationLine: 'underline' },
+  surah: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 70, paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: p.line },
+  surahNumber: { width: 34, fontSize: 16, fontWeight: '700', color: p.accent, textAlign: 'center' },
+  surahName: { fontSize: 17, fontWeight: '600', color: p.ink },
+  surahNote: { fontSize: 14.5, color: p.dim, marginTop: 1 },
+  surahMark: { fontSize: 14.5, fontWeight: '600', color: p.accent, marginTop: 2 },
+  surahArabic: { fontFamily: FONTS.arabic, fontSize: 22, lineHeight: 38, color: p.ink },
 
-  // ── Continue reading ──
-  resumeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(232,168,124,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(232,168,124,0.32)',
-    marginBottom: 12,
-  },
-  resumeIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: ACCENT,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  resumeLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: ACCENT,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  resumeWhere: { fontSize: 14, fontWeight: '700', color: '#e8e0d6', marginTop: 2 },
+  about: { fontSize: 15, color: p.dim, textAlign: 'center', marginTop: 18 },
+  bismillah: { fontFamily: FONTS.arabic, fontSize: 25, lineHeight: 50, color: p.ink, textAlign: 'center', marginTop: 6 },
+  verse: { paddingTop: 14, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: p.line },
+  verseArabic: { fontFamily: FONTS.arabic, color: p.ink, textAlign: 'right', writingDirection: 'rtl' },
+  verseEnglish: { color: p.dim, marginTop: 8 },
+  verseNumber: { fontWeight: '700', color: p.accent },
+  verseButtons: { flexDirection: 'row', justifyContent: 'flex-end', marginRight: -12, marginTop: 2 },
 
-  // ── Bookmark jump panel ──
-  bmBlock: {
-    marginTop: 14,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-    overflow: 'hidden',
-  },
-  bmHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingVertical: 11,
-    paddingHorizontal: 12,
-  },
-  bmHeaderText: { flex: 1, fontSize: 13, fontWeight: '700', color: '#e8e0d6' },
-  bmRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
-  },
-  bmRef: { fontSize: 11, fontWeight: '800', color: ACCENT, minWidth: 44 },
-  bmName: { flex: 1, fontSize: 13, color: 'rgba(232,224,214,0.8)' },
-
-  // ── Surah index ──
-  surahRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.035)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-    marginBottom: 8,
-  },
-  surahNum: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: 'rgba(232,168,124,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  surahNumText: { fontSize: 12, fontWeight: '800', color: ACCENT },
-  surahName: { fontSize: 15, fontWeight: '700', color: '#e8e0d6' },
-  surahMeta: { fontSize: 11, color: 'rgba(232,224,214,0.45)', marginTop: 1 },
-  surahArabic: { fontSize: 20, color: 'rgba(232,224,214,0.85)', fontFamily: FONTS.arabic, marginLeft: 8 },
-  rowTags: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5 },
-  rowTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: 'rgba(232,168,124,0.12)',
-  },
-  rowTagText: { fontSize: 10, fontWeight: '700', color: ACCENT },
-
-  // ── Reader ──
-  readerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.07)',
-    marginBottom: 10,
-  },
-  backBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  readerTitle: { fontSize: 17, fontWeight: '800', color: '#e8e0d6', fontFamily: FONTS.display },
-  readerTitleArabic: { fontSize: 16, color: ACCENT, fontFamily: FONTS.arabic },
-  readerMeta: { fontSize: 11, color: 'rgba(232,224,214,0.45)', marginTop: 1 },
-
-  navPair: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  navBtn: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: 'rgba(232,168,124,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  navBtnOff: { backgroundColor: 'rgba(255,255,255,0.035)' },
-
-  nextCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderRadius: 14,
-    backgroundColor: 'rgba(232,168,124,0.10)',
-    borderWidth: 1,
-    borderColor: 'rgba(232,168,124,0.28)',
-    marginTop: 4,
-  },
-  nextLabel: {
-    fontSize: 10.5,
-    fontWeight: '800',
-    color: ACCENT,
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  nextName: { fontSize: 14, fontWeight: '700', color: '#e8e0d6', marginTop: 2 },
-
-  bismillah: {
-    fontSize: 22,
-    color: 'rgba(232,224,214,0.9)',
-    fontFamily: FONTS.arabic,
-    textAlign: 'center',
-    lineHeight: 44,
-    marginTop: 6,
-    marginBottom: 14,
-  },
-
-  verseRow: {
-    backgroundColor: 'rgba(255,255,255,0.035)',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.05)',
-    borderLeftWidth: 3,
-    borderLeftColor: 'rgba(232,168,124,0.35)',
-  },
-  verseRowBookmarked: { borderLeftColor: ACCENT, backgroundColor: 'rgba(232,168,124,0.07)' },
-  verseTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
-  verseChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: 'rgba(232,168,124,0.12)',
-  },
-  verseChipText: { fontSize: 11, fontWeight: '700', color: ACCENT },
-  verseActions: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  verseArabic: {
-    fontSize: 21,
-    lineHeight: 42,
-    color: '#f0e9df',
-    fontFamily: FONTS.arabic,
-    textAlign: 'right',
-    marginBottom: 8,
-  },
-  verseTranslation: { fontSize: 13, color: 'rgba(232,224,214,0.8)', lineHeight: 20 },
-});
+  credit: { fontSize: 13, lineHeight: 19, color: p.dim, textAlign: 'center', paddingHorizontal: 12, paddingTop: 22 },
+  creditLink: { color: p.accent, textDecorationLine: 'underline' },
+}));

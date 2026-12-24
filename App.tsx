@@ -1,16 +1,20 @@
 import "./global.css";
 import { StatusBar } from 'expo-status-bar';
-import { Text, View, ActivityIndicator, TouchableOpacity, Image, ImageBackground, Animated, Modal, ScrollView, TouchableWithoutFeedback, Pressable, Easing, StyleSheet, Dimensions, Platform, AppState, Alert } from 'react-native';
+import { Text, View, ActivityIndicator, TouchableOpacity, Image, ImageBackground, Animated, Modal, ScrollView, TouchableWithoutFeedback, Pressable, Easing, StyleSheet, Dimensions, Platform, AppState, Alert, type ImageSourcePropType } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView, SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
-import { GardenScene } from './components/GardenScene';
+import { GardenScene, TUFT_PICTURES } from './components/GardenScene';
+import { SIDE_PICTURES } from './components/GroundSides';
+import { ARRIVAL_PICTURES } from './components/GardenArrival';
 import { useGardenState, TileState, MAX_GRID_SIZE, GardenSizePreset, GardenDensityPreset } from './hooks/useGardenState';
-import { OnboardingScreen } from './components/OnboardingScreen';
+import { FADED_TREES } from './components/fadedTrees';
+import { ONBOARDING_PROGRESS_KEY, OnboardingFlow } from './components/onboarding/OnboardingFlow';
+import { FullGarden, type GrownTree } from './components/onboarding/FullGarden';
 import { ShopModal, TREE_CATALOG } from './components/ShopModal';
 import { PaywallModal } from './components/PaywallModal';
 import { CelebrationHost, type Celebration } from './components/Celebrations';
-import { bonusReached, enqueue, freezeCoverage, mergeFreezeLog, newlyFlourished, recapDue, welcomeBackDue } from './lib/celebrations';
+import { bonusReached, enqueue, freezeCoverage, mergeFreezeLog, newlyFlourished, recapDue, treeStageIndex, welcomeBackDue, NIYYAH_DAYS, NIYYAH_DONE_KEY, NIYYAH_KEY, gardenLine, keptBetween, keptLine, niyyahDue, plantedDay, readNiyyah, recapNiyyah, type Niyyah } from './lib/celebrations';
 import { usePremium } from './hooks/usePremium';
 import { useConsistencyMultiplier } from './hooks/useConsistencyMultiplier';
 import { useChallenges, ChallengeId } from './hooks/useChallenges';
@@ -18,6 +22,7 @@ import { ChallengesModal } from './components/ChallengesModal';
 
 import { SettingsModal } from './components/SettingsModal';
 import { TabPage, TopInset } from './components/TabPage';
+import { DayNight, TAB_BAR_HEIGHT, usePalette } from './components/pages/kit';
 import { PeriodModeSheet, PeriodModeBanner } from './components/PeriodMode';
 import { PrayerHistoryModal } from './components/PrayerHistoryModal';
 import { DhikrScreen } from './components/DhikrScreen';
@@ -55,10 +60,11 @@ import {
 } from './lib/prayerRecord';
 import { monthKey, monthlyFreezesDue } from './lib/premiumFreezes';
 import { useNotifications } from './hooks/useNotifications';
+import { useIsDay } from './hooks/useIsDay';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { Audio } from 'expo-av';
+import { playSound, startGardenSounds, useSoundSettings } from './lib/sounds';
 import Svg, { Circle, Defs, LinearGradient as SvgGradient, RadialGradient, Stop, Path, Rect, ClipPath, G } from 'react-native-svg';
 
 const SINGLE_FREEZE_ICON = require('./assets/Garden Assets/Icons/Streak_Freeze.png');
@@ -71,47 +77,6 @@ const SINGLE_FREEZE_ICON = require('./assets/Garden Assets/Icons/Streak_Freeze.p
 // keep it accurate; both images are local requires so there is nothing to load.
 const DAY_SKY = require('./assets/Garden Assets/Icons/Daytime_Sky.jpg');
 const NIGHT_SKY = require('./assets/Garden Assets/Icons/Starry_Night_Sky.jpg');
-
-// Shared day/night computation so any component (SkyBackground, tab page overlays)
-// can react to the same real sunrise/sunset window without duplicating the logic.
-function useIsDay(sunrise?: string, sunset?: string, debugOverride?: boolean | null): boolean {
-  const computeIsDay = useCallback(() => {
-    const now = new Date();
-    const mins = now.getHours() * 60 + now.getMinutes();
-    const toMins = (s?: string) => {
-      if (!s || !/^\d{1,2}:\d{2}/.test(s)) return null;
-      const [h, m] = s.split(':').map(Number);
-      return h * 60 + m;
-    };
-    const sr = toMins(sunrise) ?? 6 * 60;   // fallback 06:00
-    const ss = toMins(sunset) ?? 18 * 60;   // fallback 18:00
-    return mins >= sr && mins < ss;
-  }, [sunrise, sunset]);
-
-  const [isDay, setIsDay] = useState(computeIsDay);
-
-  // Recompute whenever sunrise/sunset become available or the function changes
-  useEffect(() => {
-    setIsDay(computeIsDay());
-  }, [computeIsDay]);
-
-  // Keep it accurate over time and when returning to the foreground
-  useEffect(() => {
-    const tick = () => setIsDay(computeIsDay());
-    const id = setInterval(tick, 60 * 1000);
-    const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') tick();
-    });
-    return () => {
-      clearInterval(id);
-      sub.remove();
-    };
-  }, [computeIsDay]);
-
-  // Dev-only: a non-null override wins outright, so Developer Tools can force
-  // day/night for screenshots regardless of the real clock/sunrise-sunset.
-  return debugOverride ?? isDay;
-}
 
 function SkyBackground({
   isDay,
@@ -151,43 +116,6 @@ function SkyBackground({
   );
 }
 
-
-// Preload reward sound once at app startup - avoids 200-400ms createAsync delay on first tap
-let _rewardSound: Audio.Sound | null = null;
-(async () => {
-  try {
-    await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, shouldDuckAndroid: false, staysActiveInBackground: false });
-    const { sound } = await Audio.Sound.createAsync(
-      require('./assets/sounds/xp_sound.mp3'),
-      { shouldPlay: false, volume: 0.5 }
-    );
-    _rewardSound = sound;
-  } catch (_) { /* silent fail - sound is non-critical */ }
-})();
-
-// ─── Challenge-claim chime ───────────────────────────────────────────────────
-// A rising major arpeggio rather than a reuse of the prayer XP sound. A
-// challenge is a rarer, larger reward than ticking one prayer, and giving it
-// the same cue would flatten it into the thing the user already hears five
-// times a day. Preloaded for the same reason the reward sound is: the tap and
-// the sound have to land together or the feedback feels detached.
-let _challengeSound: Audio.Sound | null = null;
-(async () => {
-  try {
-    const { sound } = await Audio.Sound.createAsync(
-      require('./assets/sounds/challenge_complete.wav'),
-      { shouldPlay: false, volume: 0.55 }
-    );
-    _challengeSound = sound;
-  } catch (_) { /* silent fail - the haptic still lands */ }
-})();
-
-/** Fire-and-forget; rewinds so back-to-back claims each sound. */
-function playChallengeChime() {
-  const s = _challengeSound;
-  if (!s) return;
-  s.setPositionAsync(0).then(() => s.playAsync()).catch(() => {});
-}
 
 // Custom pixel-art icons
 const ICON_COIN = require('./assets/Garden Assets/Icons/Icon_Coin.png');
@@ -760,6 +688,7 @@ function TopInfoBar({
   onOpenSettings,
   onOpenQibla,
   userName,
+  niyyahLine,
 }: {
   streaks: PrayerStreaks;
   coins: number;
@@ -778,6 +707,7 @@ function TopInfoBar({
   onOpenSettings: () => void;
   onOpenQibla: () => void;
   userName?: string | null;
+  niyyahLine?: string | null;
 }) {
   const bestStreak = Math.max(...Object.values(streaks));
   const combinedMultiplier = consistencyMultiplier;
@@ -958,6 +888,14 @@ function TopInfoBar({
             }}
           >
             Assalamu alaikum, {userName}
+          </Text>
+        </View>
+      ) : null}
+      {/* Their niyyah, kept in sight for its thirty days. */}
+      {niyyahLine ? (
+        <View style={{ alignItems: 'center', marginTop: 3 }}>
+          <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ fontSize: 13, fontWeight: '600', color: '#f3d9a4', maxWidth: '88%' }}>
+            {niyyahLine}
           </Text>
         </View>
       ) : null}
@@ -1313,31 +1251,48 @@ function BottomTabBar({
   challengeClaimable: number;
 }) {
   const tabs = [
-    { key: 'garden', icon: 'tree' as const, label: 'Garden', badge: 0 },
-    { key: 'challenges', icon: 'trophy' as const, label: 'Challenges', badge: challengeClaimable },
-    { key: 'shop', icon: 'store' as const, label: 'Shop', badge: 0 },
-    { key: 'history', icon: 'calendar-month' as const, label: 'History', badge: 0 },
-    { key: 'dhikr', icon: 'star-crescent' as const, label: 'Dhikr', badge: 0 },
+    { key: 'garden', icon: require('./assets/Garden Assets/Icons/Tab_Garden.png'), label: 'Garden', badge: 0 },
+    { key: 'challenges', icon: require('./assets/Garden Assets/Icons/Tab_Challenges.png'), label: 'Challenges', badge: challengeClaimable },
+    { key: 'shop', icon: require('./assets/Garden Assets/Icons/Tab_Shop.png'), label: 'Shop', badge: 0 },
+    { key: 'history', icon: require('./assets/Garden Assets/Icons/Tab_History.png'), label: 'History', badge: 0 },
+    { key: 'dhikr', icon: require('./assets/Garden Assets/Icons/Tab_Read.png'), label: 'Read', badge: 0 },
   ];
 
+  // Glass over the garden and Settings; the same card as the page everywhere else.
+  const p = usePalette();
+  const onPage = activeTab !== 'garden' && activeTab !== 'settings';
+  const active = onPage ? p.accent : THEME.accent;
+
   return (
-    <View style={{ paddingHorizontal: 12, paddingBottom: 4, paddingTop: 2 }}>
+    <View style={{ paddingHorizontal: 12, paddingBottom: 4, paddingTop: 2, height: TAB_BAR_HEIGHT }}>
+      {/* A shadow over the page, so the bar stands apart from the cards sliding under it. */}
+      <View style={[{ flex: 1, borderRadius: 20 }, onPage && {
+        backgroundColor: p.card,
+        shadowColor: '#0b1230', shadowOpacity: p.isDay ? 0.34 : 0.75, shadowRadius: 14, shadowOffset: { width: 0, height: 0 }, elevation: 12,
+      }]}>
       <BlurView intensity={35} tint="dark" style={{
+        flex: 1,
         borderRadius: 20,
         overflow: 'hidden',
       }}>
+        {/* Always there and only shown or hidden, so the glass is not redrawn. */}
+        <View
+          collapsable={false}
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: p.card, opacity: onPage ? 1 : 0 }]}
+        />
         <LinearGradient
-          colors={['rgba(255,255,255,0.07)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.05)']}
+          colors={onPage ? ['transparent', 'transparent'] : ['rgba(255,255,255,0.07)', 'rgba(255,255,255,0.02)', 'rgba(255,255,255,0.05)']}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={{
+            flex: 1,
             flexDirection: 'row',
-            paddingTop: 10,
-            paddingBottom: 8,
+            alignItems: 'center',
             paddingHorizontal: 4,
             borderRadius: 20,
             borderWidth: 1,
-            borderColor: 'rgba(255,255,255,0.08)',
+            borderColor: onPage ? p.edge : 'rgba(255,255,255,0.08)',
           }}
         >
           {tabs.map((tab) => {
@@ -1347,10 +1302,13 @@ function BottomTabBar({
                 key={tab.key}
                 onPress={() => onTabChange(tab.key)}
                 activeOpacity={isActive ? 1 : 0.7}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: isActive }}
+                accessibilityLabel={tab.badge > 0 ? `${tab.label}, ${tab.badge} to collect` : tab.label}
                 style={{
                   flex: 1,
                   alignItems: 'center',
-                  paddingVertical: 4,
+                  
                 }}
               >
                 <View style={{
@@ -1359,13 +1317,10 @@ function BottomTabBar({
                   borderRadius: 12,
                   justifyContent: 'center',
                   alignItems: 'center',
-                  backgroundColor: isActive ? 'rgba(232,168,124,0.15)' : 'transparent',
+                  backgroundColor: isActive && !onPage ? 'rgba(232,168,124,0.15)' : 'transparent',
                 }}>
-                  <MaterialCommunityIcons
-                    name={tab.icon}
-                    size={22}
-                    color={isActive ? THEME.accent : 'rgba(255,255,255,0.4)'}
-                  />
+                  {/* 26 blocks drawn 26 points wide, so every block stays square and sharp. */}
+                  <Image source={tab.icon} style={{ width: 26, height: 26 }} accessible={false} />
                   {!!(tab.badge > 0) && (
                     <View style={{
                       position: 'absolute',
@@ -1385,11 +1340,11 @@ function BottomTabBar({
                     </View>
                   )}
                 </View>
-                <Text style={{
-                  fontSize: 10,
-                  fontWeight: isActive ? '700' : '500',
-                  color: isActive ? THEME.accent : 'rgba(255,255,255,0.35)',
-                  marginTop: 2,
+                <Text maxFontSizeMultiplier={1.15} style={{
+                  fontSize: 11,
+                  fontWeight: '600',
+                  color: isActive ? active : onPage ? p.quiet : 'rgba(255,255,255,0.35)',
+                  marginTop: 1,
                 }}>
                   {tab.label}
                 </Text>
@@ -1398,6 +1353,7 @@ function BottomTabBar({
           })}
         </LinearGradient>
       </BlurView>
+      </View>
     </View>
   );
 }
@@ -1421,7 +1377,7 @@ function RewardToast({ xp, baseXp, multiplier, coins, visible, onComplete }: {
     if (visible) {
       // Single haptic + sound for the whole reward
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      playSound();
+      playSound('prayer');
 
       fadeAnim.setValue(0);
       translateY.setValue(20);
@@ -1468,15 +1424,6 @@ function RewardToast({ xp, baseXp, multiplier, coins, visible, onComplete }: {
       });
     }
   }, [visible]);
-
-  const playSound = async () => {
-    try {
-      if (_rewardSound) {
-        await _rewardSound.setPositionAsync(0);
-        _rewardSound.playAsync().catch(() => {});
-      }
-    } catch (_) { /* silent fail */ }
-  };
 
   if (!visible) return null;
 
@@ -2287,6 +2234,10 @@ function usePrayerState(coinMultiplier: number = 1, xpMultiplier: number = 1, bo
 }
 
 const ONBOARDING_KEY = '@GrowPray:onboardingComplete';
+const FULL_GARDEN_SEEN_KEY = '@GrowPray:fullGardenSeen';
+// '1' when onboarding has promised a first streak freeze that hasn't been added yet.
+const STARTER_FREEZE_PENDING_KEY = '@GrowPray:starterFreezePending';
+const STARTER_FREEZE_GIVEN_KEY = '@GrowPray:starterFreezeGiven';
 const TOOLTIP_KEY = '@GrowPray:tooltipShown'; // kept for AsyncStorage migration cleanup
 const MADHAB_KEY = '@GrowPray:madhab';
 const CALC_METHOD_KEY = '@GrowPray:calcMethod';
@@ -2703,7 +2654,6 @@ function AppInner() {
   // showSettingsModal removed - Settings is now a full tab page
   const [showExpansionModal, setShowExpansionModal] = useState(false);
   const [expansionDismissed, setExpansionDismissed] = useState(false);
-  const [showShopModal, setShowShopModal] = useState(false);
   const [showDebugModal, setShowDebugModal] = useState(false);
   const [debugPrayersUnlocked, setDebugPrayersUnlocked] = useState(false);
   // Screenshot Mode chrome-hide. The bottom tab bar is the one thing that
@@ -2726,9 +2676,7 @@ function AppInner() {
   const [genSize, setGenSize] = useState<GardenSizePreset>('medium');
   const [genDensity, setGenDensity] = useState<GardenDensityPreset>('partial');
   const [showMultiplierModal, setShowMultiplierModal] = useState(false);
-  const [showChallengesModal, setShowChallengesModal] = useState(false);
 
-  const [showHistoryModal, setShowHistoryModal] = useState(false);
   // showMoreMenu removed - replaced by dedicated Settings tab
   const [activeTab, setActiveTab] = useState<'garden' | 'shop' | 'challenges' | 'history' | 'settings' | 'dhikr'>('garden');
   // Track which tabs have been opened at least once - mount lazily, keep alive after
@@ -2946,6 +2894,9 @@ function AppInner() {
   }, []);
   // Temporary "just planted" spotlight so a freshly placed tree is easy to spot.
   // seq increments on every plant so re-planting the same tile re-triggers it.
+  /** Goes up each time the garden gets bigger, to set off the ground's animation. */
+  const [gardenGrew, setGardenGrew] = useState(0);
+  const gardenGrewAt = useRef(0);
   const [justPlantedTile, setJustPlantedTile] = useState<{ row: number; col: number; seq: number } | null>(null);
   const plantSeqRef = useRef(0);
 
@@ -3074,7 +3025,7 @@ function AppInner() {
   // Free users capped at limits.maxGridSize; premium gets full MAX_GRID_SIZE
   const gardenState = useGardenState(prayerState.xp, prayerState.coins, (amount) => {
     prayerState.spendCoins(amount);
-  }, premium.limits.maxGridSize, restSpans);
+  }, premium.limits.maxGridSize, restSpans, prayerState.stateLoaded);
 
   // Stable refs for callbacks that need latest state without re-creating closures
   const gardenStateRef = useRef(gardenState);
@@ -3119,7 +3070,8 @@ function AppInner() {
     const timer = setTimeout(() => {
       setShowExpansionModal(true);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    }, 500);
+      // Ready for another size already? Let the new ground finish arriving first.
+    }, Math.max(500, gardenGrewAt.current + 5200 - Date.now()));
     return () => clearTimeout(timer);
   }, [appFullyReady, gardenState.loading, gardenState.canExpand, showExpansionModal, expansionDismissed]);
 
@@ -3131,6 +3083,20 @@ function AppInner() {
     }
   }, [gardenState.canExpand, gardenState.pendingGridSize]);
 
+  // The ground coming back. It answers the prayer's own sound a third of a second
+  // later and plays once, however many tiles changed. Opening the app also
+  // arrives here, as every tile goes from nothing to its real state, so nothing
+  // sounds until the garden has settled.
+  const groundCanSoundRef = useRef(false);
+  useEffect(() => {
+    if (!prayerState.stateLoaded || gardenState.loading) return;
+    const t = setTimeout(() => { groundCanSoundRef.current = true; }, 1500);
+    return () => clearTimeout(t);
+  }, [prayerState.stateLoaded, gardenState.loading]);
+  useEffect(() => {
+    if (gardenState.pendingTransitions.length > 0 && groundCanSoundRef.current) playSound('ground', 350);
+  }, [gardenState.pendingTransitions]);
+
   // Clear tile transitions after animations complete (~2s max stagger + animation time)
   useEffect(() => {
     if (gardenState.pendingTransitions.length > 0) {
@@ -3138,15 +3104,6 @@ function AppInner() {
       return () => clearTimeout(timer);
     }
   }, [gardenState.pendingTransitions]);
-
-  // Show paywall when garden hits free user's grid limit - wait for loading screen to finish
-  useEffect(() => {
-    if (!appFullyReady) return;
-    if (gardenState.gridLimitReached && !premium.isPremium) {
-      setPaywallReason('garden_limit');
-      setShowPaywall(true);
-    }
-  }, [appFullyReady, gardenState.gridLimitReached, premium.isPremium]);
 
   // Consistency multiplier: record perfect day when all 5 prayers are completed
   useEffect(() => {
@@ -3223,9 +3180,25 @@ function AppInner() {
   }, [skipTileTarget]);
 
   // Handle tile tap (recovering tiles → show skip modal)
+  const [banner, setBanner] = useState<{ text: string; icon: ImageSourcePropType } | null>(null);
+  const bannerAnim = useRef(new Animated.Value(0)).current;
+  const flashBanner = useCallback((text: string, icon: ImageSourcePropType) => {
+    setBanner({ text, icon });
+    bannerAnim.setValue(0);
+    Animated.sequence([
+      Animated.timing(bannerAnim, { toValue: 1, duration: 380, useNativeDriver: true }),
+      Animated.delay(2800),
+      Animated.timing(bannerAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
+    ]).start(({ finished }) => { if (finished) setBanner(null); });
+  }, []);
+
   const handleTilePress = useCallback((row: number, col: number, state: TileState) => {
     if (state === 'recovering') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (gardenStateRef.current.isFaded(row, col)) {
+        flashBanner('This part has faded. Every prayer brings some back.', ICON_SEEDLING);
+        return;
+      }
       setTimeout(() => {
         setSkipTileTarget({ row, col });
       }, 75);
@@ -3255,6 +3228,7 @@ function AppInner() {
     const reward = await gardenStateRef.current.removeDeadTree(row, col);
     if (reward > 0) {
       earnCoinsRef.current(reward, 'dead_tree_removal');
+      playSound('coins');
     }
     // choppingTrees cleanup is handled by the useEffect watching gardenState.isDeadTreeRemoved,
     // which fires only after gardenData is committed - eliminating the race condition.
@@ -3325,6 +3299,7 @@ function AppInner() {
         );
         if (success) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          playSound('planted');
           challengesRef.current.recordTreePlanted();
           plantSeqRef.current += 1;
           setJustPlantedTile({ row: target.row, col: target.col, seq: plantSeqRef.current });
@@ -3350,8 +3325,6 @@ function AppInner() {
     return gardenState.purchaseTree(treeId, item.price);
   }, [gardenState]);
 
-  const [showFreezeProtectedBanner, setShowFreezeProtectedBanner] = useState<string | null>(null);
-  const bannerAnim = useRef(new Animated.Value(0)).current;
   // The set of missed prayers already dealt with. Per set rather than once per
   // launch: the app can stay open for days, and each morning is judged afresh.
   const resolvedMissedRef = useRef<string[] | null>(null);
@@ -3482,7 +3455,7 @@ function AppInner() {
     if (reward > 0) {
       // Sounded here rather than on the button so it only fires when a reward
       // was genuinely credited - a double-tap that claims nothing stays silent.
-      playChallengeChime();
+      playSound('coins');
       await prayerState.earnCoins(reward, `challenge_${challengeId}`);
     }
   }, [challengesHook, prayerState]);
@@ -3549,7 +3522,6 @@ function AppInner() {
 
   // Stable callbacks for modals (prevents re-renders via React.memo)
   const closeSettings = useCallback(() => setActiveTab('garden'), []);
-  const closeChallengesModal = useCallback(() => setShowChallengesModal(false), []);
   const openPaywallFromSettings = useCallback(() => {
     setPaywallReason('general');
     setShowPaywall(true);
@@ -3568,8 +3540,7 @@ function AppInner() {
   // case so the garden is gone on the same frame the page appears.
   const isOffGardenTab = activeTab !== 'garden';
 
-  const isAnyModalOpen = showChallengesModal || showShopModal || showPaywall || showRestModal
-    || showHistoryModal || showExpansionModal || showMultiplierModal || confirmBulkRemove
+  const isAnyModalOpen = showPaywall || showRestModal || showExpansionModal || showMultiplierModal || confirmBulkRemove
     || removeTreeTarget !== null || isOffGardenTab;
 
   // Load freeze inventory from storage (migrates old { single, all } format to a single count)
@@ -3619,13 +3590,7 @@ function AppInner() {
             if (cancelled) return;
             freezeCountRef.current = updated;
             setFreezeCount(updated);
-            setShowFreezeProtectedBanner(`Premium: ${grant} streak freezes added for this month.`);
-            bannerAnim.setValue(0);
-            Animated.sequence([
-              Animated.timing(bannerAnim, { toValue: 1, duration: 380, useNativeDriver: true }),
-              Animated.delay(2800),
-              Animated.timing(bannerAnim, { toValue: 0, duration: 500, useNativeDriver: true }),
-            ]).start(() => setShowFreezeProtectedBanner(null));
+            flashBanner(`Premium: ${grant} streak freezes added for this month.`, SINGLE_FREEZE_ICON);
           }
         }
       } catch (e) {
@@ -3636,6 +3601,34 @@ function AppInner() {
     })();
     return () => { cancelled = true; };
   }, [appFullyReady, freezeInventoryLoaded, premium.loading, premium.isPremium, monthlyFreezesCheckedFor]);
+
+  // ── The streak freeze onboarding gives everyone ─────────────────────────────
+  // Waits for the monthly check above, so the two never write the count at once.
+  const starterFreezeAdded = useRef(false);
+  useEffect(() => {
+    if (!appFullyReady || showOnboarding !== false || !freezeInventoryLoaded || monthlyFreezesCheckedFor === null) return;
+    if (monthlyFreezesCheckedFor !== premium.isPremium) return;
+    (async () => {
+      try {
+        const [pending, given] = await Promise.all([
+          AsyncStorage.getItem(STARTER_FREEZE_PENDING_KEY), AsyncStorage.getItem(STARTER_FREEZE_GIVEN_KEY),
+        ]);
+        // Given once per phone, even if onboarding is replayed.
+        if (pending !== '1' || given === 'true' || starterFreezeAdded.current) return;
+        starterFreezeAdded.current = true;
+        const updated = freezeCountRef.current + 1;
+        freezeCountRef.current = updated;
+        setFreezeCount(updated);
+        await AsyncStorage.multiSet([
+          ['@GrowPray:freezeInventory', JSON.stringify(updated)],
+          [STARTER_FREEZE_GIVEN_KEY, 'true'],
+          [STARTER_FREEZE_PENDING_KEY, '0'],
+        ]);
+      } catch (e) {
+        console.error('Failed to add the starter freeze:', e);
+      }
+    })();
+  }, [appFullyReady, showOnboarding, freezeInventoryLoaded, monthlyFreezesCheckedFor, premium.isPremium]);
 
   // Auto-consume freeze when missed prayers detected - fires after loading screen is gone
   useEffect(() => {
@@ -3712,6 +3705,24 @@ function AppInner() {
     celebrate({ kind: 'flourished', treeType: grown[0][1], trees: Object.keys(planted).length }, 1800);
   }, [prayerState.xp, prayerState.stateLoaded, gardenState.loading]);
 
+  // The niyyah from onboarding: a line in the garden, a word in the weekly
+  // recap, and a screen of its own when its thirty days are done.
+  const [niyyah, setNiyyah] = useState<Niyyah | null>(null);
+  useEffect(() => {
+    if (showOnboarding !== false) return;
+    AsyncStorage.getItem(NIYYAH_KEY).then(raw => setNiyyah(readNiyyah(raw))).catch(() => {});
+  }, [showOnboarding]);
+  const niyyahToday = dayNumberFromDateString(prayerState.recordDay);
+  const niyyahLine = niyyah && niyyahToday !== null ? gardenLine(niyyah, niyyahToday) : null;
+  const renewNiyyah = useCallback(() => {
+    setNiyyah(old => {
+      if (!old) return old;
+      const next = { ...old, plantedAt: Date.now() };
+      AsyncStorage.setItem(NIYYAH_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
   // Once a session, after the freeze step has had its say: "welcome back"
   // after a whole day away, and last week's recap in the week after it.
   const sessionCelebrationsRef = useRef(false);
@@ -3727,13 +3738,15 @@ function AppInner() {
       try {
         const today = dayNumberFromDateString(prayerState.recordDay);
         if (today === null) return;
-        const [timingRaw, freezeRaw, restRaw, restHistoryRaw, welcomedFor, recapShown] = await Promise.all([
+        const [timingRaw, freezeRaw, restRaw, restHistoryRaw, welcomedFor, recapShown, niyyahRaw, niyyahDoneFor] = await Promise.all([
           AsyncStorage.getItem(PRAYER_TIMING_LOG_KEY),
           AsyncStorage.getItem(FREEZE_LOG_KEY),
           AsyncStorage.getItem(REST_PERIOD_KEY),
           AsyncStorage.getItem(REST_HISTORY_KEY),
           AsyncStorage.getItem(WELCOMED_FOR_KEY),
           AsyncStorage.getItem(RECAP_SHOWN_KEY),
+          AsyncStorage.getItem(NIYYAH_KEY),
+          AsyncStorage.getItem(NIYYAH_DONE_KEY),
         ]);
         const rests = restSpansFromStorage(restRaw, restHistoryRaw);
         const input = {
@@ -3756,6 +3769,7 @@ function AppInner() {
             });
           }
         }
+        const intention = readNiyyah(niyyahRaw);
         const recap = recapDue(input, today, recapShown);
         if (recap) {
           await AsyncStorage.setItem(RECAP_SHOWN_KEY, recap.endKey);
@@ -3766,8 +3780,20 @@ function AppInner() {
               recap,
               bestStreak: Math.max(0, ...Object.values(prayerState.streaks)),
               trees: Object.keys(gardenState.gardenData.plantedTrees).length,
+              niyyah: intention && recapNiyyah(intention, input, recap.endKey),
             });
           }
+        }
+        // Not on the day someone comes back: "welcome back" is enough for one visit.
+        if (intention && !backFrom && niyyahDue(intention, today, niyyahDoneFor)) {
+          await AsyncStorage.setItem(NIYYAH_DONE_KEY, String(intention.plantedAt));
+          const from = plantedDay(intention);
+          celebrate({
+            kind: 'niyyah',
+            text: intention.text,
+            line: keptLine(intention.goalId, keptBetween(input, from, from + NIYYAH_DAYS - 1)),
+            stage: treeStageIndex(prayerState.xp),
+          });
         }
       } catch (e) {
         console.error('Celebration check failed:', e);
@@ -3776,16 +3802,61 @@ function AppInner() {
     return () => clearTimeout(timer);
   }, [appFullyReady, prayerState.stateLoaded, showOnboarding, showPreparing, prayerState.recordDay, monthlyFreezesCheckedFor, prayerState.missedPrayers.length]);
 
+  const [showFullGarden, setShowFullGarden] = useState(false);
   // Shows the next celebration once nothing else needs the screen.
   const celebrationsBlocked = !appFullyReady || showOnboarding !== false || showPreparing || tutorial.active
-    || showChallengesModal || showShopModal || showPaywall || showRestModal || showHistoryModal
-    || showExpansionModal || showMultiplierModal || plantTarget !== null;
+    || showPaywall || showRestModal || showExpansionModal || showMultiplierModal || showFullGarden || plantTarget !== null;
   useEffect(() => {
     if (celebration || celebrationsBlocked || celebrationQueue.length === 0) return;
     const [first, ...rest] = celebrationQueue;
     setCelebrationQueue(rest);
     setCelebration({ item: first, id: Date.now() });
   }, [celebration, celebrationsBlocked, celebrationQueue]);
+  // ── A free garden with no ground left ──────────────────────────────────────
+  //
+  // This is where people first meet the size limit, so it waits until every
+  // tile is green, shows them what they grew, and asks once. From then on the
+  // way to more room is the small button at the garden's edge.
+  const [fullGardenSeen, setFullGardenSeen] = useState<boolean | null>(null);
+  useEffect(() => {
+    AsyncStorage.getItem(FULL_GARDEN_SEEN_KEY).then((v) => setFullGardenSeen(v === 'true')).catch(() => setFullGardenSeen(true));
+  }, []);
+  useEffect(() => {
+    if (fullGardenSeen !== false || showFullGarden || !gardenState.gardenFull) return;
+    if (premium.loading || premium.isPremium || celebration || celebrationsBlocked || celebrationQueue.length > 0 || activeTab !== 'garden') return;
+    // After the prayer that filled it has had its own moment.
+    const t = setTimeout(() => {
+      setFullGardenSeen(true);
+      setShowFullGarden(true);
+      AsyncStorage.setItem(FULL_GARDEN_SEEN_KEY, 'true').catch(() => {});
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }, 2600);
+    return () => clearTimeout(t);
+  }, [fullGardenSeen, showFullGarden, gardenState.gardenFull, premium.loading, premium.isPremium, celebration, celebrationsBlocked, celebrationQueue.length, activeTab]);
+  // The garden's own sounds, only while the garden is what you are looking at.
+  // Off until someone turns them on in Settings.
+  const { garden: gardenSoundsOn } = useSoundSettings();
+  const [appInFront, setAppInFront] = useState(AppState.currentState !== 'background');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setAppInFront(state === 'active'));
+    return () => sub.remove();
+  }, []);
+  const hearGarden = gardenSoundsOn && appInFront && appFullyReady && showOnboarding === false && !showPreparing
+    && activeTab === 'garden' && !showPaywall && !showFullGarden && !celebration;
+
+  const openMoreRoom = useCallback(() => { setPaywallReason('garden_limit'); setShowPaywall(true); }, []);
+  const grownTrees = useMemo<GrownTree[]>(() => {
+    if (!showFullGarden) return [];
+    const middle = Math.floor(MAX_GRID_SIZE / 2);
+    const corner = middle - Math.floor(gardenState.gridSize / 2);
+    // The tree everyone starts with stands in the middle and has grown since day one.
+    const all = { [`${middle},${middle}`]: { type: 'Basic', plantedAtXP: 0 }, ...gardenState.gardenData.plantedTrees };
+    return Object.entries(all).map(([key, tree]) => {
+      const [row, col] = key.split(',').map(Number);
+      return { row: row - corner, col: col - corner, type: tree.type, stage: treeStageIndex(prayerState.xp - tree.plantedAtXP) };
+    });
+  }, [showFullGarden, gardenState.gridSize, gardenState.gardenData.plantedTrees, prayerState.xp]);
+
   const closeCelebration = useCallback(() => {
     const kind = celebration?.item.kind;
     setCelebration(null);
@@ -3989,6 +4060,9 @@ function AppInner() {
           require('./assets/Garden Assets/Ground Tiles/Grass_Blades.png'),
           require('./assets/Garden Assets/Ground Tiles/Mushrooms.png'),
           require('./assets/Garden Assets/Ground Tiles/Clovers.png'),
+          ...(SIDE_PICTURES as number[]),
+          ...(ARRIVAL_PICTURES as number[]),
+          ...TUFT_PICTURES,
         ]);
         setAssetsProgress(p => ({ ...p, groundTiles: true }));
 
@@ -4027,6 +4101,7 @@ function AppInner() {
           require('./assets/Garden Assets/Tree Types/Cedar Trees/Cedar_Growing.png'),
           require('./assets/Garden Assets/Tree Types/Cedar Trees/Cedar_Grown.png'),
           require('./assets/Garden Assets/Tree Types/Cedar Trees/Cedar_Flourished.png'),
+          ...Object.values(FADED_TREES).flat() as number[],
         ]);
         setAssetsProgress(p => ({ ...p, trees: true }));
 
@@ -4097,6 +4172,7 @@ function AppInner() {
   // Day/night state - must be called unconditionally before any early return below,
   // otherwise hook order changes across renders (onboarding -> app) and React throws.
   const isDay = useIsDay(prayerState.timings?.Sunrise, prayerState.timings?.Sunset, debugDayOverride);
+  useEffect(() => (hearGarden ? startGardenSounds(isDay) : undefined), [hearGarden, isDay]);
 
   // Show onboarding for first-time users
   if (showOnboarding === null) {
@@ -4112,9 +4188,11 @@ function AppInner() {
   }
 
   if (showOnboarding) {
+    // Its screens call useSafeAreaInsets, which throws without a provider above
+    // it, so onboarding needs its own.
     return (
-      <>
-        <OnboardingScreen
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <OnboardingFlow
             onComplete={handleOnboardingComplete}
             onMadhabChange={setMadhab}
             onPurchaseMonthly={premium.purchaseMonthly}
@@ -4123,13 +4201,22 @@ function AppInner() {
             onHappyMoment={reviewPrompt.onHappyMoment}
             prices={premium.prices}
             trialEligible={premium.trialEligible}
+            isPremium={premium.isPremium}
+            city={{
+              name: manualCity,
+              coords: usableCoords,
+              offClock: !!manualCoords && !usableCoords,
+              onSearch: handleManualCitySearch,
+              onSelect: handleManualCitySelect,
+              onUseCurrent: handleClearManualCity,
+            }}
           />
         <PrayerIconsPrerender />
         <LoadingOverlay
           ready={isReady}
           onImageLoaded={() => SplashScreen.hideAsync().catch(() => {})}
         />
-      </>
+      </SafeAreaProvider>
     );
   }
 
@@ -4139,6 +4226,7 @@ function AppInner() {
 
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+    <DayNight isDay={isDay}>
     <SkyBackground isDay={isDay}>
       <StatusBar style="light" hidden={__DEV__ && debugStatusBarHidden} />
       {/* Decode prayer icons off-screen before FloatingPrayerBar first mounts */}
@@ -4156,7 +4244,6 @@ function AppInner() {
         isDeadTreeRemoved={gardenState.isDeadTreeRemoved}
         getPlantedTree={gardenState.getPlantedTree}
         choppingTrees={choppingTrees}
-        daysSinceLastXP={gardenState.daysSinceLastXP}
         pendingTransitions={gardenState.pendingTransitions}
         onTilePress={handleTilePress}
         onDeadTreePress={handleDeadTreePress}
@@ -4168,6 +4255,7 @@ function AppInner() {
         selectedTrees={selectedTrees}
         onToggleTreeSelection={toggleTreeSelection}
         justPlantedTile={justPlantedTile}
+        grew={gardenGrew}
         onChoppingComplete={handleChoppingComplete}
         frozen={isAnyModalOpen}
         hideImmediately={isOffGardenTab}
@@ -4207,6 +4295,24 @@ function AppInner() {
         >
           <Image source={ICON_SEEDLING} style={{ width: 12, height: 12 }} resizeMode="contain" />
           <Text style={{ fontSize: 11, fontWeight: '700', color: '#0f1526' }}>Expand</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* The way to a larger garden once this one is full and that has been said */}
+      {gardenState.gridLimitReached && fullGardenSeen && !premium.isPremium && !premium.loading && !editMode && activeTab === 'garden' && (
+        <TouchableOpacity
+          onPress={() => { Haptics.selectionAsync(); openMoreRoom(); }}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+          accessibilityLabel="Give your garden more room"
+          hitSlop={8}
+          style={{
+            position: 'absolute', bottom: 12, right: 12, zIndex: 50, minHeight: 34, borderRadius: 17, paddingHorizontal: 13,
+            flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(16,27,56,0.82)',
+          }}
+        >
+          <MaterialCommunityIcons name="sprout" size={16} color="#f3c471" />
+          <Text style={{ fontSize: 13.5, fontWeight: '600', color: '#fff' }}>More room</Text>
         </TouchableOpacity>
       )}
 
@@ -4335,6 +4441,7 @@ function AppInner() {
                 setSelectedTrees(new Set());
                 if (removed > 0) {
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                  playSound('lift');
                 }
               }}
               style={{
@@ -4383,7 +4490,7 @@ function AppInner() {
       />
 
       {/* Celebrations: streaks, perfect days, bonus, trees, freezes, recap, welcome back */}
-      <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} isDay={isDay} />
+      <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} onRenewNiyyah={renewNiyyah} isDay={isDay} />
       
       {/* Period Mode sheet */}
       <PeriodModeSheet
@@ -4395,16 +4502,6 @@ function AppInner() {
       
       {/* Settings Modal removed - rendered as a full tab below */}
 
-      {/* Prayer History Modal */}
-      <PrayerHistoryModal
-        visible={showHistoryModal}
-        onClose={() => setShowHistoryModal(false)}
-        streaks={prayerState.streaks}
-        prayerHistory={prayerState.prayerHistory}
-        completedToday={prayerState.completedPrayers}
-        completedDay={dayKeyFromDateString(prayerState.recordDay)}
-      />
-      
       {/* Garden Expansion Confirmation Modal */}
       <Modal
         visible={showExpansionModal}
@@ -4448,12 +4545,19 @@ function AppInner() {
                 // modal flag stuck on and the garden invisible with no way back
                 // short of a relaunch.
                 try {
+                  // Together, so the new ground is hidden until its turn to rise.
+                  setGardenGrew((n) => n + 1);
+                  gardenGrewAt.current = Date.now();
                   await gardenState.confirmExpansion();
                 } finally {
                   setShowExpansionModal(false);
                 }
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                reviewPrompt.onHappyMoment('garden-expanded');
+                // The ground rumbles and spreads, then everything celebrates.
+                playSound('biggerGround');
+                playSound('biggerCelebration', 1450);
+                // Not over the top of the animation.
+                setTimeout(() => reviewPrompt.onHappyMoment('garden-expanded'), 4400);
               }}
               style={{
                 backgroundColor: '#22c55e',
@@ -4546,6 +4650,8 @@ function AppInner() {
                     const success = await gardenState.skipRecoveryWithCoins(skipTileTarget.row, skipTileTarget.col);
                     if (success) {
                       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                      playSound('spend');
+                      playSound('ground', 350);
                     }
                   }
                   setSkipTileTarget(null);
@@ -4663,6 +4769,7 @@ function AppInner() {
                 if (removeTreeTarget) {
                   await gardenState.removePlantedTree(removeTreeTarget.row, removeTreeTarget.col);
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  playSound('lift');
                 }
                 setRemoveTreeTarget(null);
               }}
@@ -4865,37 +4972,6 @@ function AppInner() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      {/* Shop Modal */}
-      <ShopModal
-        visible={showShopModal}
-        onClose={() => setShowShopModal(false)}
-        coins={prayerState.coins}
-        inventory={gardenState.treeInventory}
-        onPurchaseTree={handlePurchaseTree}
-        isPremium={premium.isPremium}
-        onPremiumTap={() => {
-          setShowShopModal(false);
-          setPaywallReason('premium_tree');
-          setShowPaywall(true);
-        }}
-        freezeCount={freezeCount}
-        onPurchaseFreeze={handlePurchaseFreeze}
-        onPurchaseCoins={handlePurchaseCoins}
-        boostInventory={boosts.inventory}
-        activeBoost={boosts.activeBoost}
-        boostTimeRemainingMs={boosts.timeRemainingMs}
-        onPurchaseBoost={boosts.purchaseBoost}
-        onActivateBoost={boosts.activateBoost}
-      />
-
-      {/* Challenges Modal */}
-      <ChallengesModal
-        visible={showChallengesModal}
-        onClose={closeChallengesModal}
-        challenges={challengesHook.challengesList}
-        onClaimReward={handleClaimChallengeReward}
-      />
-
       {/* "One tree at a time" notice - sits above the prayer bar rather than at
           the top, so it appears near where the user just tapped. */}
       {chopBusyNotice && (
@@ -4956,17 +5032,31 @@ function AppInner() {
           alignItems: 'center',
           gap: 10,
         }}>
-          <Image source={SINGLE_FREEZE_ICON} style={{ width: 18, height: 18 }} resizeMode="contain" />
+          {banner && <Image source={banner.icon} style={{ width: 18, height: 18 }} resizeMode="contain" />}
           <Text style={{
             color: '#b8e0f5',
             fontSize: 14,
             fontWeight: '600',
             letterSpacing: 0.1,
+            flexShrink: 1,
           }}>
-            {showFreezeProtectedBanner}
+            {banner?.text}
           </Text>
         </View>
       </Animated.View>
+
+      <FullGarden
+        visible={showFullGarden}
+        isDay={isDay}
+        size={gardenState.gridSize}
+        trees={grownTrees}
+        onKeep={() => setShowFullGarden(false)}
+        onMoreRoom={() => {
+          setShowFullGarden(false);
+          // iOS will not open one full screen over another that is still closing.
+          setTimeout(openMoreRoom, 450);
+        }}
+      />
 
       {/* Paywall Modal */}
       <PaywallModal
@@ -5379,6 +5469,7 @@ function AppInner() {
                     '@GrowPray:onboardingComplete',
                     '@JannahGarden:onboardingComplete',
                     '@JannahGarden:userName',
+                    ONBOARDING_PROGRESS_KEY,
                   ]);
                   setShowDebugModal(false);
                   setShowOnboarding(true);
@@ -5565,12 +5656,8 @@ function AppInner() {
       {visitedTabs.has('shop') && (
       <TabPage
         visible={activeTab === 'shop'}
-        backgroundColor="rgba(10,14,28,0.75)"
       >
         <ShopModal
-          asPage
-          visible={activeTab === 'shop'}
-          onClose={() => setActiveTab('garden')}
           coins={prayerState.coins}
           inventory={gardenState.treeInventory}
           onPurchaseTree={handlePurchaseTree}
@@ -5590,12 +5677,10 @@ function AppInner() {
       {visitedTabs.has('challenges') && (
       <TabPage
         visible={activeTab === 'challenges'}
-        backgroundColor="rgba(10,14,28,0.75)"
       >
         <ChallengesModal
-          asPage
           visible={activeTab === 'challenges'}
-          onClose={() => setActiveTab('garden')}
+          coins={prayerState.coins}
           challenges={challengesHook.challengesList}
           onClaimReward={handleClaimChallengeReward}
         />
@@ -5603,20 +5688,14 @@ function AppInner() {
       )}
       {visitedTabs.has('history') && (
       <TabPage
-        // History's scrim is darker than the other tabs (0.88 vs 0.75) so its faint
-        // grid/grey text stays legible over the bright daytime sky. Applied to this
-        // single full-screen layer only, so the notch strip and body match (no seam).
         visible={activeTab === 'history'}
-        backgroundColor="rgba(10,14,28,0.88)"
       >
         <PrayerHistoryModal
-          asPage
-          visible={activeTab === 'history'}
-          onClose={() => setActiveTab('garden')}
           streaks={prayerState.streaks}
           prayerHistory={prayerState.prayerHistory}
           completedToday={prayerState.completedPrayers}
           completedDay={dayKeyFromDateString(prayerState.recordDay)}
+          restSpans={restSpans}
           isPremium={premium.isPremium}
           onOpenPaywall={(reason) => { setPaywallReason(reason); setShowPaywall(true); }}
         />
@@ -5625,7 +5704,6 @@ function AppInner() {
       {visitedTabs.has('dhikr') && (
       <TabPage
         visible={activeTab === 'dhikr'}
-        backgroundColor="rgba(10,14,28,0.75)"
       >
         <DhikrScreen
           isPremium={premium.isPremium}
@@ -5731,6 +5809,7 @@ function AppInner() {
             onOpenSettings={() => setActiveTab('settings')}
             onOpenQibla={openQibla}
             userName={userName}
+            niyyahLine={niyyahLine}
           />
         )}
         </TopInset>
@@ -5755,7 +5834,7 @@ function AppInner() {
       <SafeAreaView
         edges={['bottom']}
         style={{
-          backgroundColor: activeTab === 'garden' ? 'transparent' : activeTab === 'settings' ? THEME.bg : 'rgba(10,14,28,0.75)',
+          backgroundColor: activeTab === 'settings' ? THEME.bg : 'transparent',
           zIndex: 300,
         }}
       >
@@ -5868,6 +5947,7 @@ function AppInner() {
 
 
     </SkyBackground>
+    </DayNight>
       {/* Preparing overlay - hides the garden while it loads after onboarding */}
       {showPreparing && (
         <PreparingScreen

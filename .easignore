@@ -1,0 +1,69 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# Claude Code local permission allowlist (personal, per-machine)
+.claude/settings.local.json
+
+# Unused sky-upscale experiments - kept on disk, not worth versioning.
+# Neither is referenced by the app; the shipped night sky lives at
+# assets/Garden Assets/Icons/Starry_Night_Sky.png
+assets/Background/
+assets/Garden Assets/Icons/Daytime_Test.png
+assets/Garden Assets/Icons/Nightime_Test.png
+
+# rendered social content (re-render from marketing/batches)
+marketing/out/
+marketing/models/
+scripts/__pycache__/
+marketing/cache/
+marketing/viral_ads/out/
+marketing/viral_ads/niche_scan.csv
+marketing/ready-to-post/
+
+# Everything above is .gitignore: Expo reads only this file when it exists.
+# Below: working files the app never uses, kept out of the build upload.
+/art/
+/audit/
+/.impeccable/
+/marketing/
+/night-sky-before-after.png
+/.claude/

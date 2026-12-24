@@ -17,13 +17,16 @@ import {
   AccessibilityInfo, Animated, Easing, Image, Modal, ScrollView, StatusBar, StyleSheet, Text, View,
   useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle,
 } from 'react-native';
-import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONTS } from '../theme/typography';
 import { Tap } from './SettingsList';
+import { playSound, stopSound, type SoundName } from '../lib/sounds';
+import { BlockSides, blockDepth } from './GroundSides';
+import { TREE_FEET, stageNames, standAt } from '../lib/treeFeet';
 import {
-  BONUS_TIERS, PRAYERS, STREAK_MILESTONES, formatMultiplier, freezeSavedLine, nextBonus,
+  BONUS_TIERS, NIYYAH_DAYS, PRAYERS, STREAK_MILESTONES, formatMultiplier, freezeSavedLine, nextBonus,
   recapBestLine, recapTitle, type CelebrationKind, type DayMark, type WeekRecap,
 } from '../lib/celebrations';
 
@@ -35,7 +38,8 @@ export type Celebration =
   | { kind: 'bonus'; days: number; multiplier: number }
   | { kind: 'flourished'; treeType: string; trees: number }
   | { kind: 'freezeSaved'; missed: string[]; wholeDays: number; freezesLeft: number; streaks: Record<string, number> }
-  | { kind: 'weekRecap'; recap: WeekRecap; bestStreak: number; trees: number }
+  | { kind: 'weekRecap'; recap: WeekRecap; bestStreak: number; trees: number; niyyah?: { day: number; text: string; line: string | null } | null }
+  | { kind: 'niyyah'; text: string; line: string | null; stage: number }
   | { kind: 'welcomeBack'; streaksKept: boolean; nextPrayer: string | null; nextTime: string | null };
 
 // Every member carries a kind the queue understands.
@@ -61,6 +65,9 @@ const PRAYER_ART: Record<string, ImageSourcePropType> = {
   Isha: require('../assets/Garden Assets/Icons/Isha.png'),
 };
 const TILE = require('../assets/Garden Assets/Ground Tiles/Tile_Recovered.png');
+const DEAD_TILE = require('../assets/Garden Assets/Ground Tiles/Dead_Tile.png');
+const GREEN_TILE = require('../assets/Garden Assets/Ground Tiles/Recovered_Tile.png');
+const HALF_TILE = require('../assets/Garden Assets/Ground Tiles/Recovering_Tile.png');
 // The same two skies as the garden behind, so a celebration feels like part of
 // the user's day rather than a dark page dropped over it.
 const DAY_SKY = require('../assets/Garden Assets/Icons/Daytime_Sky.jpg');
@@ -71,9 +78,11 @@ const DayContext = React.createContext(false);
 const useDay = () => React.useContext(DayContext);
 // The tile picture is 1456 x 720; the middle of its grassy top face, as fractions.
 const TILE_RATIO = 720 / 1456;
-const TILE_FACE = { x: 0.4997, y: 0.457 };
+const TILE_FACE = { x: 0.4997, y: 0.493 };
+/** How much of the picture's width the tile fills. */
+const TILE_ACROSS = 609 / 728;
 
-const TREE_ART: Record<string, ImageSourcePropType[]> = {
+export const TREE_ART: Record<string, ImageSourcePropType[]> = {
   Basic: [
     require('../assets/Garden Assets/Tree Types/Basic Trees/Sapling_converted.png'),
     require('../assets/Garden Assets/Tree Types/Basic Trees/Growing_Tree_converted.png'),
@@ -122,22 +131,6 @@ const TREE_ART: Record<string, ImageSourcePropType[]> = {
     require('../assets/Garden Assets/Tree Types/Cedar Trees/Cedar_Grown.png'),
     require('../assets/Garden Assets/Tree Types/Cedar Trees/Cedar_Flourished.png'),
   ],
-};
-
-// Where each tree picture's trunk meets the ground, measured from the art:
-// [foot x, foot y, top of the tree y], as fractions of the picture, plus the
-// picture's width / height. Standing a tree on its foot is what keeps it
-// planted on the tile instead of floating above it.
-type Foot = [number, number, number, number];
-const TREE_FEET: Record<string, Foot[]> = {
-  Basic: [[0.4842, 0.8481, 0.3418, 212 / 316], [0.4876, 0.8418, 0.1804, 212 / 316], [0.4575, 0.8133, 0.1835, 212 / 316], [0.4706, 0.8078, 0.1883, 848 / 1264]],
-  Palm: [[0.4863, 0.8489, 0.375, 0.6709], [0.3344, 0.8671, 0.1369, 0.6709], [0.2242, 0.9153, 0.0411, 0.6709], [0.2243, 0.9146, 0.0419, 0.6709]],
-  Willow: [[0.486, 0.8489, 0.3797, 0.6709], [0.4876, 0.9114, 0.0625, 0.6709], [0.4281, 1.0, 0.0, 0.6709], [0.4286, 1.0, 0.0008, 0.6709]],
-  Oak: [[0.4862, 0.8473, 0.4256, 0.6709], [0.4997, 0.803, 0.2041, 0.6709], [0.4827, 0.9446, 0.0886, 0.6709], [0.4827, 0.9446, 0.0886, 0.6709]],
-  CherryBlossom: [[0.489, 0.8473, 0.2191, 0.6709], [0.4837, 0.8093, 0.2389, 0.6709], [0.4979, 0.8165, 0.2152, 0.6709], [0.4953, 0.8299, 0.1788, 0.6709]],
-  Maple: [[0.488, 0.8473, 0.2919, 0.6709], [0.5062, 0.8489, 0.2342, 0.6709], [0.5043, 0.7824, 0.212, 0.6709], [0.5088, 0.8734, 0.1582, 0.6709]],
-  Golden: [[0.4758, 0.8473, 0.3362, 0.6709], [0.5037, 0.8085, 0.2397, 0.6709], [0.4372, 0.7959, 0.2405, 0.6709], [0.4744, 0.8394, 0.2397, 0.6709]],
-  Cedar: [[0.4864, 0.8473, 0.3354, 0.6709], [0.4647, 0.8552, 0.1163, 0.6709], [0.4843, 0.9146, 0.0767, 0.6709], [0.538, 0.9573, 0.0483, 0.6709]],
 };
 
 const TREE_SHORT_NAME: Record<string, string> = {
@@ -190,7 +183,7 @@ function rise(clock: Animated.Value, t0: number, d = 0.4, dy = 12) {
   };
 }
 
-function useReduceMotion() {
+export function useReduceMotion() {
   const [reduce, setReduce] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
@@ -259,6 +252,15 @@ function useAt(times: number | number[], fn: (i: number) => void, reduce: boolea
 /** A light tap of the haptic engine, unless Reduce Motion is on. */
 function tapAt(reduce: boolean | null, style: Haptics.ImpactFeedbackStyle) {
   if (!reduce) Haptics.impactAsync(style).catch(() => {});
+}
+
+/** Plays a screen's sound at second t0, and stops it if the screen is closed first. */
+function useSound(name: SoundName, t0: number, reduce: boolean | null) {
+  useEffect(() => {
+    if (reduce === null) return;
+    const cancel = playSound(name, reduce ? 0 : t0 * 1000);
+    return () => { cancel(); stopSound(name); };
+  }, [reduce]);
 }
 
 /** True from second t0, so a button cannot be tapped before it can be seen. */
@@ -425,7 +427,8 @@ function TileStage({ width, children, height }: { width: number; height: number;
   const tileH = width * TILE_RATIO;
   const faceY = height - tileH * (1 - TILE_FACE.y);
   return (
-    <View style={{ width, height, alignSelf: 'center' }}>
+    <View style={{ width, height: height + width * blockDepth(3), alignSelf: 'center' }}>
+      <View style={{ position: 'absolute', left: width * TILE_FACE.x, top: faceY }}><BlockSides width={width * TILE_ACROSS} split={3} /></View>
       <Image source={TILE} style={{ position: 'absolute', left: 0, top: height - tileH, width, height: tileH }} />
       <View style={{ position: 'absolute', left: width * TILE_FACE.x, top: faceY }}>{children}</View>
     </View>
@@ -433,16 +436,16 @@ function TileStage({ width, children, height }: { width: number; height: number;
 }
 
 /** A picture placed with its foot at (0, 0): the point it stands on. */
-function Planted({ source, foot, visibleHeight, style }: {
-  source: ImageSourcePropType; foot: Foot; visibleHeight: number; style?: object;
+function Planted({ source, tree, visibleHeight, style }: {
+  source: ImageSourcePropType; tree: string; visibleHeight: number; style?: object;
 }) {
-  const [fx, fy, top, aspect] = foot;
-  const h = visibleHeight / (fy - top);
-  const w = h * aspect;
+  const [, bottom, , top] = TREE_FEET[tree];
+  const h = visibleHeight / (bottom - top);
+  const w = h * (848 / 1264);
   return (
     <Animated.Image
       source={source}
-      style={[{ position: 'absolute', width: w, height: h, left: -fx * w, top: -fy * h + 2, transformOrigin: `${fx * 100}% ${fy * 100}%` } as object, style]}
+      style={[{ position: 'absolute', width: w, height: h, ...standAt(tree, w, h) } as object, style]}
     />
   );
 }
@@ -454,6 +457,7 @@ function StreakScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'streak'
   const { clock, reduce } = useClock(4);
   const { width } = useWindowDimensions();
   const ready = useReady(3.2, reduce);
+  useSound('streak', 0.15, reduce);
   const reached = STREAK_MILESTONES.findIndex(m => m.days === c.days);
   const span = STREAK_MILESTONES[reached]?.span ?? '';
   useAt([1.45, 2.25], i => tapAt(reduce, i ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium), reduce);
@@ -519,14 +523,67 @@ function StreakScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'streak'
 
 // ─── 2. Perfect day ──────────────────────────────────────────────────────────
 
+function Rays({ size, opacity, spin }: { size: number; opacity: Animated.AnimatedInterpolation<number> | number; spin: Animated.Value }) {
+  const h = size / 2;
+  return (
+    <Animated.View pointerEvents="none" style={{ position: 'absolute', width: size, height: size, opacity, transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+      <Svg width={size} height={size}>
+        <Defs>
+          <RadialGradient id="ray" cx={h} cy={h} r={h} gradientUnits="userSpaceOnUse">
+            <Stop offset="0" stopColor="#fff0c2" stopOpacity="0.75" />
+            <Stop offset="1" stopColor="#f3c471" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        {Array.from({ length: 12 }, (_, i) => {
+          const m = (i / 12) * Math.PI * 2, w = i % 2 ? 0.07 : 0.115;
+          const at = (q: number) => `${h + Math.cos(q) * h} ${h + Math.sin(q) * h}`;
+          return <Path key={i} d={`M${h} ${h}L${at(m - w)}L${at(m + w)}Z`} fill="url(#ray)" />;
+        })}
+      </Svg>
+    </Animated.View>
+  );
+}
+
+/** Square petals, like the pixels in the art, tumbling down once. */
+function Petals({ t0, clock, reduce }: { t0: number; clock: Animated.Value; reduce: boolean | null }) {
+  const { width, height } = useWindowDimensions();
+  const list = useMemo(() => {
+    const r = seeded(21);
+    const colours = ['#f3c471', '#fff1c9', '#9fd27a', '#f6a9b8', '#e8a87c'];
+    return Array.from({ length: 34 }, (_, i) => ({ x: r() * width, w: r() * 0.7, d: 1.7 + r() * 1.0, s: 6 + Math.round(r() * 3) * 2, sway: (r() - 0.5) * 90, turn: (r() - 0.5) * 540, c: colours[i % 5] }));
+  }, []);
+  if (reduce) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {list.map((p, i) => {
+        const a = t0 + p.w, b = a + p.d;
+        return <Animated.View key={i} style={{
+          position: 'absolute', left: p.x, top: -20, width: p.s, height: p.s, backgroundColor: p.c, borderRadius: 1.5,
+          opacity: clock.interpolate({ inputRange: [a, a + 0.1, b - 0.5, b], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+          transform: [
+            { translateY: curve(clock, a, b, 0, height * 0.86, k => k) },
+            { translateX: curve(clock, a, b, 0, p.sway, k => Math.sin(k * Math.PI * 1.5)) },
+            { rotate: clock.interpolate({ inputRange: [a, b], outputRange: ['0deg', `${p.turn}deg`], extrapolate: 'clamp' }) },
+          ],
+        }} />;
+      })}
+    </View>
+  );
+}
+
 function PerfectDayScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'perfectDay' }>; onClose: () => void }) {
   const s = useS();
-  const { clock, reduce } = useClock(4.2);
-  const { width } = useWindowDimensions();
-  const T0 = 0.45, GAP = 0.34, TB = T0 + GAP * 5;
-  const ready = useReady(TB + 1.6, reduce);
-  useAt(PRAYERS.map((_, i) => T0 + GAP * i), () => tapAt(reduce, Haptics.ImpactFeedbackStyle.Light), reduce);
-  const ticked = useReady(TB + 1.2, reduce);
+  const { clock, reduce } = useClock(7);
+  const { width, height } = useWindowDimensions();
+  // The same beats as the sound: five pops 0.48 s apart, then the party popper.
+  const T0 = 0.45, GAP = 0.48, TB = T0 + 2.58;
+  const T = PRAYERS.map((_, i) => T0 + GAP * i);
+  const ready = useReady(TB + 1.5, reduce);
+  useSound('fivePrayers', 0, reduce);
+  useAt(T, i => tapAt(reduce, i < 3 ? Haptics.ImpactFeedbackStyle.Light : Haptics.ImpactFeedbackStyle.Medium), reduce);
+  useAt(TB, () => { if (!reduce) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {}); }, reduce);
+  const ticked = useReady(TB + 1.15, reduce);
+  const spin = useLoop(40000, reduce);
 
   const next = nextBonus(c.run);
   const before = nextBonus(c.run - 1);
@@ -537,50 +594,100 @@ function PerfectDayScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'per
     n ? <><Text style={{ color: C.gold, fontWeight: '600' }}>{n.daysNeeded} more</Text> and every prayer earns {formatMultiplier(n.multiplier)} XP</>
       : run >= 60 ? <>Every prayer earns the top bonus, {formatMultiplier(2)} XP</> : null;
 
-  const xs = [-140, -70, 0, 70, 140], ys = [36, 10, 0, 10, 36];
+  const small = height < 740;
+  const stageH = small ? 170 : 252, tileW = Math.min(small ? 206 : 290, width * 0.75);
+  const tall = small ? 0.6 : 0.95;
+  // The first part plays in the middle of the screen, then lifts to make room for the victory.
+  const lift = { transform: [{ translateY: curve(clock, TB - 0.12, TB + 0.38, small ? 70 : 120, 0) }] };
+  const xs = [-140, -70, 0, 70, 140], ys = [30, 8, 0, 8, 30];
+  const art = TREE_ART.Basic, names = stageNames('Basic');
+  // The ground greens with Fajr and Dhuhr, then the tree grows with each prayer after.
+  const grow = [T[1], T[2], T[3], TB];
+  const heights = [66, 112, 152, 190].map(v => v * tall);
+  const show = (a: number, b?: number) => b
+    ? clock.interpolate({ inputRange: [a, a + 0.08, b, b + 0.1], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' })
+    : curve(clock, a, a + 0.1, 0, 1, k => k);
   return (
     <>
-      <Backdrop clock={clock} glow="#2f2c4a" glowY={0.3} />
-      <Layout buttons={<Button label="Alhamdulillah" onPress={onClose} ready={ready} clock={clock} t0={TB + 1.6} />}>
-        <View style={{ height: 150, alignItems: 'center', justifyContent: 'center' }}>
-          <Glow size={320} color={C.gold} opacity={curve(clock, TB - 0.1, TB + 0.4, 0, 0.55)} />
-          <Burst t0={TB} clock={clock} />
+      <Backdrop clock={clock} glow="#2f2c4a" glowY={0.36} />
+      <Petals t0={TB + 0.05} clock={clock} reduce={reduce} />
+      <Layout buttons={<Button label="Alhamdulillah" onPress={onClose} ready={ready} clock={clock} t0={TB + 1.5} />}>
+        <Animated.View style={lift}>
+        <View style={{ height: small ? 104 : 122, alignItems: 'center', zIndex: 2 }}>
           {PRAYERS.map((p, i) => {
-            const t0 = T0 + GAP * i;
-            const lit = curve(clock, t0, t0 + 0.18, 0, 1);
+            const lit = curve(clock, T[i], T[i] + 0.16, 0, 1);
             return (
-              <View key={p} style={{ position: 'absolute', transform: [{ translateX: xs[i] * Math.min(1, width / 393) }, { translateY: ys[i] - 20 }], alignItems: 'center' }}>
-                <Animated.View style={{ opacity: curve(clock, 0.1 + i * 0.04, 0.4 + i * 0.04, 0, 1), transform: [{ scale: curve(clock, t0, t0 + 0.35, 1, 1, k => 1 + 0.2 * bump(k)) }] }}>
+              <View key={p} style={{ position: 'absolute', top: ys[i], transform: [{ translateX: xs[i] * Math.min(1, width / 393) }], alignItems: 'center' }}>
+                <Animated.View style={{ opacity: curve(clock, 0.05 + i * 0.04, 0.35 + i * 0.04, 0, 1), transform: [{ translateY: curve(clock, T[i], T[i] + 0.4, 0, 0, k => -14 * bump(k)) }, { scale: curve(clock, T[i], T[i] + 0.4, 1, 1, k => 1 + 0.22 * bump(k)) }] }}>
                   <View style={s.prayerTile}>
                     <Image source={PRAYER_ART[p]} style={StyleSheet.absoluteFill} />
-                    {/* Dim until it lights up */}
                     <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#0b1020', opacity: Animated.subtract(0.62, Animated.multiply(lit, 0.62)) }]} />
                   </View>
-                  <Animated.View style={[s.check, { opacity: curve(clock, t0 + 0.05, t0 + 0.12, 0, 1), transform: [{ scale: curve(clock, t0 + 0.05, t0 + 0.45, 0, 1, back()) }] }]}>
+                  <Animated.View style={[s.check, { opacity: show(T[i] + 0.04), transform: [{ scale: curve(clock, T[i] + 0.04, T[i] + 0.42, 0, 1, back()) }] }]}>
                     <Text style={s.checkMark}>✓</Text>
                   </Animated.View>
                 </Animated.View>
-                <Animated.Text style={[s.prayerName, { opacity: curve(clock, 0.1 + i * 0.04, 0.4 + i * 0.04, 0, 1) }]}>{p.toUpperCase()}</Animated.Text>
+                <Animated.Text style={[s.prayerName, { opacity: curve(clock, 0.05 + i * 0.04, 0.35 + i * 0.04, 0, 1) }]}>{p.toUpperCase()}</Animated.Text>
+                {/* A light drops from each prayer to the ground */}
+                <Animated.View style={{
+                  position: 'absolute', top: 58, width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff1c9',
+                  shadowColor: C.gold, shadowOpacity: 1, shadowRadius: 10, shadowOffset: { width: 0, height: 0 },
+                  opacity: clock.interpolate({ inputRange: [T[i], T[i] + 0.05, T[i] + 0.26, T[i] + 0.34], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' }),
+                  transform: [
+                    { translateX: curve(clock, T[i], T[i] + 0.32, 0, -xs[i] * Math.min(1, width / 393), k => k * k) },
+                    { translateY: curve(clock, T[i], T[i] + 0.32, 0, stageH - ys[i] - (small ? 14 : 20), k => k * k) },
+                  ],
+                }} />
               </View>
             );
           })}
         </View>
-        <Animated.Text accessibilityRole="header" style={[s.title, { marginTop: 26 }, rise(clock, TB + 0.15)]}>A perfect day</Animated.Text>
-        <Animated.Text style={[s.sub, { marginTop: 8 }, rise(clock, TB + 0.3)]}>All five prayers, every one in its time.</Animated.Text>
-        <Animated.View style={[s.card, { marginTop: 28 }, rise(clock, TB + 0.5, 0.45, 18)]}>
+        <Animated.View style={{ alignItems: 'center', marginTop: small ? -12 : -4, opacity: curve(clock, 0.1, 0.45, 0, 1), transform: [{ scale: curve(clock, TB, TB + 0.6, 1, 1, k => 1 + 0.06 * bump(k)) }] }}>
+          <View style={{ position: 'absolute', top: stageH * 0.46, alignItems: 'center', justifyContent: 'center' }}>
+            <Rays size={small ? 380 : 560} spin={spin} opacity={curve(clock, TB, TB + 0.45, 0, 1)} />
+            <Glow size={small ? 240 : 340} color={C.gold} opacity={curve(clock, TB - 0.1, TB + 0.3, 0, 0.9)} />
+          </View>
+          <View style={{ width: tileW, height: stageH }}>
+            <View style={{ position: 'absolute', left: tileW / 2, top: stageH - tileW * TILE_RATIO / 2 }}>
+              <BlockSides width={tileW} ground="dead" split={3} />
+              <Animated.View style={{ opacity: show(T[1] + 0.26) }}><BlockSides width={tileW} split={3} /></Animated.View>
+            </View>
+            {[DEAD_TILE, HALF_TILE, GREEN_TILE].map((src, i) => (
+              <Animated.Image key={i} source={src} style={{ position: 'absolute', left: 0, top: stageH - tileW * TILE_RATIO, width: tileW, height: tileW * TILE_RATIO, opacity: i ? show(T[i - 1] + 0.26) : 1 }} />
+            ))}
+            <View style={{ position: 'absolute', left: tileW / 2, top: stageH - tileW * TILE_RATIO / 2 }}>
+              {[...T.map(t => t + 0.28), TB].map((t, i) => (
+                <Animated.View key={`r${i}`} style={{
+                  position: 'absolute', left: -90, top: -90, width: 180, height: 180, borderRadius: 90, backgroundColor: 'rgba(255,236,170,0.6)',
+                  opacity: curve(clock, t, t + 0.4, 0.9, 0, k => k), transform: [{ scaleY: 0.5 }, { scale: curve(clock, t, t + 0.4, 0.2, i === 5 ? 1.5 : 0.85, k => k) }],
+                }} />
+              ))}
+              {art.map((src, i) => {
+                const a = i < 3 ? grow[i] + 0.26 : TB;
+                return <Planted key={i} source={src} tree={names[i]} visibleHeight={heights[i]} style={{
+                  opacity: i < 3 ? show(a, i < 2 ? grow[i + 1] + 0.26 : TB) : show(a),
+                  transform: [{ scale: curve(clock, a, a + (i === 3 ? 0.6 : 0.36), i ? 0.74 : 0.2, 1, back(i === 3 ? 3 : 2)) }],
+                }} />;
+              })}
+            </View>
+          </View>
+          <View style={{ position: 'absolute', top: stageH * 0.45 }}><Burst t0={TB} clock={clock} n={22} reach={small ? 150 : 200} flat={0.85} /></View>
+        </Animated.View>
+        </Animated.View>
+        <Animated.Text accessibilityRole="header" style={[s.title, { marginTop: small ? 24 : 38, fontSize: small ? 32 : 40, lineHeight: small ? 38 : 47, opacity: show(TB + 0.1), transform: [{ scale: curve(clock, TB + 0.1, TB + 0.6, 0.6, 1, back(2.4)) }] }]}>A perfect day</Animated.Text>
+        <Animated.Text style={[s.sub, { marginTop: 4 }, rise(clock, TB + 0.4)]}>All five prayers, every one in its time.</Animated.Text>
+        <Animated.View style={[s.card, { marginTop: small ? 10 : 20 }, rise(clock, TB + 0.6, 0.45, 18)]}>
           <View style={s.cardRow}>
             <Text style={s.cardLabel}>Perfect days in a row</Text>
-            <Animated.Text style={[s.cardNumber, { transform: [{ scale: curve(clock, TB + 1.2, TB + 1.6, 1, 1, k => 1 + 0.3 * bump(k)) }] }]}>
-              {ticked ? c.run : c.run - 1}
-            </Animated.Text>
+            <Animated.Text style={[s.cardNumber, { transform: [{ scale: curve(clock, TB + 1.15, TB + 1.55, 1, 1, k => 1 + 0.3 * bump(k)) }] }]}>{ticked ? c.run : c.run - 1}</Animated.Text>
           </View>
           <View style={[s.bar, { width: cardW }]}>
-            <Animated.View style={[s.barFill, { width: cardW, transform: [{ translateX: curve(clock, TB + 0.95, TB + 1.45, -(1 - fillFrom) * cardW, -(1 - fillTo) * cardW) }] }]} />
+            <Animated.View style={[s.barFill, { width: cardW, transform: [{ translateX: curve(clock, TB + 0.95, TB + 1.4, -(1 - fillFrom) * cardW, -(1 - fillTo) * cardW) }] }]} />
           </View>
           <Text style={s.cardSmall}>{ticked ? line(next, c.run) : line(before, c.run - 1)}</Text>
         </Animated.View>
-        <View style={{ alignItems: 'center', marginTop: 22 }}>
-          <CoinPill coins={c.coins} t0={TB + 1.2} clock={clock} reduce={reduce} />
+        <View style={{ alignItems: 'center', marginTop: small ? 8 : 14, marginBottom: small ? 6 : 14 }}>
+          <CoinPill coins={c.coins} t0={TB + 1.15} clock={clock} reduce={reduce} />
         </View>
       </Layout>
     </>
@@ -594,6 +701,7 @@ function BonusScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'bonus' }
   const { clock, reduce } = useClock(3.6);
   const { width, height } = useWindowDimensions();
   const ready = useReady(2.8, reduce);
+  useSound('bonus', 0.35, reduce);
   useAt(0.4, () => tapAt(reduce, Haptics.ImpactFeedbackStyle.Heavy), reduce);
   const tiers = [...BONUS_TIERS].filter(t => t.minDays > 0).reverse();
   const prev = [...BONUS_TIERS].find(t => t.minDays < c.days)?.multiplier ?? 1;
@@ -662,9 +770,10 @@ function FlourishedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'flo
   const { width } = useWindowDimensions();
   const T = [0.45, 1.15, 1.8, 2.45], TB = T[3];
   const ready = useReady(TB + 1.1, reduce);
+  useSound('flourish', T[0], reduce);
   useAt(T, i => tapAt(reduce, i === 3 ? Haptics.ImpactFeedbackStyle.Heavy : Haptics.ImpactFeedbackStyle.Light), reduce);
   const art = TREE_ART[c.treeType] ?? TREE_ART.Basic;
-  const feet = TREE_FEET[c.treeType] ?? TREE_FEET.Basic;
+  const names = stageNames(TREE_ART[c.treeType] ? c.treeType : 'Basic');
   const heights = [72, 128, 176, 196];
   const tileW = Math.min(333, width * 0.85);
   const name = TREE_SHORT_NAME[c.treeType] ?? 'tree';
@@ -689,7 +798,7 @@ function FlourishedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'flo
                 }} />
               ))}
               {art.map((src, i) => (
-                <Planted key={i} source={src} foot={feet[i]} visibleHeight={heights[i]} style={{
+                <Planted key={i} source={src} tree={names[i]} visibleHeight={heights[i]} style={{
                   opacity: i < 3
                     ? clock.interpolate({ inputRange: [T[i], T[i] + 0.1, T[i + 1], T[i + 1] + 0.1], outputRange: [0, 1, 1, 0], extrapolate: 'clamp' })
                     : curve(clock, T[i], T[i] + 0.1, 0, 1, k => k),
@@ -741,6 +850,7 @@ function FreezeSavedScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'fr
   const s = useS();
   const { clock, reduce } = useClock(1.6);
   const ready = useReady(0.9, reduce);
+  useSound('freeze', 0.1, reduce);
   const float = useLoop(4000, reduce);
   const icons = Math.min(5, c.freezesLeft + 1);
   return (
@@ -825,6 +935,7 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
   const s = useS();
   const { clock, reduce } = useClock(1.8);
   const ready = useReady(1.0, reduce);
+  useSound('week', 0.1, reduce);
   const shotRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const day = useDay();
@@ -843,6 +954,8 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
     setSharing(true);
     try {
       if (!(await tools.Sharing.isAvailableAsync())) return;
+      // Let the niyyah leave the page first, then see where the picture sits.
+      await new Promise(res => setTimeout(res, 60));
       const at = await new Promise<{ x: number; y: number }>(res => {
         if (!shotRef.current) return res({ x: 0, y: 0 });
         shotRef.current.measureInWindow((x, y) => res({ x, y }));
@@ -883,7 +996,15 @@ function WeekRecapScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'week
             <Text style={s.recapNumber}>{r.prayed}<Text style={s.recapOf}> of {r.possible}</Text></Text>
             <Text style={s.recapLabel}>prayers prayed</Text>
           </Animated.View>
-          <Animated.View style={[s.card, { marginTop: 18, paddingVertical: 12 }, rise(clock, 0.35, 0.4, 16)]}>
+          {/* Gone while the picture to share is taken: an intention is between them and Allah. */}
+          {!!c.niyyah && !sharing && (
+            <Animated.View style={[s.card, { marginTop: 14, paddingVertical: 11, alignItems: 'center' }, rise(clock, 0.3, 0.4, 16)]}>
+              <Text style={s.niyyahDay}>YOUR NIYYAH · DAY {c.niyyah.day} OF {NIYYAH_DAYS}</Text>
+              <Text style={s.niyyahText}>{c.niyyah.text}</Text>
+              {!!c.niyyah.line && <Text style={s.niyyahLine}>{c.niyyah.line}</Text>}
+            </Animated.View>
+          )}
+          <Animated.View style={[s.card, { marginTop: c.niyyah && !sharing ? 10 : 18, paddingVertical: 12 }, rise(clock, 0.35, 0.4, 16)]}>
             <View style={s.gridRow}>
               <Text style={s.gridName} />
               {r.days.map((d, i) => <Text key={i} style={s.gridLetter}>{d.letter}</Text>)}
@@ -938,6 +1059,58 @@ function Stat({ icon, value, label }: { icon: ImageSourcePropType; value: number
   );
 }
 
+// ─── Thirty days of a niyyah ─────────────────────────────────────────────────
+
+function NiyyahScreen({ c, onClose, onRenew }: { c: Extract<Celebration, { kind: 'niyyah' }>; onClose: () => void; onRenew: () => void }) {
+  const s = useS();
+  const { clock, reduce } = useClock(3);
+  const { width, height } = useWindowDimensions();
+  const ready = useReady(1.7, reduce);
+  useSound('flourish', 0.4, reduce);
+  useAt(0.55, () => tapAt(reduce, Haptics.ImpactFeedbackStyle.Medium), reduce);
+  const stage = Math.max(0, Math.min(3, c.stage));
+  const short = height < 700;
+  const stand = short ? 210 : 280;
+  return (
+    <>
+      <Backdrop clock={clock} glow="#1f3a3a" glowY={0.32} />
+      <Layout buttons={<>
+        <Button label="Renew it for 30 more days" onPress={() => { onRenew(); onClose(); }} ready={ready} clock={clock} t0={1.7} />
+        <Animated.View style={rise(clock, 1.8, 0.4, 10)} pointerEvents={ready ? 'auto' : 'none'}>
+          <Tap accessibilityRole="button" onPress={onClose} style={s.secondary} pressedStyle={{ opacity: 0.6 }}>
+            <Text style={s.secondaryText}>Not now</Text>
+          </Tap>
+        </Animated.View>
+      </>}>
+        <View style={{ alignItems: 'center' }}>
+          <View style={{ position: 'absolute', top: 0, alignItems: 'center', justifyContent: 'center', height: stand - 40 }}>
+            <Glow size={280} color="#9fd27a" opacity={curve(clock, 0.5, 1.1, 0, 0.6)} />
+          </View>
+          <Animated.View style={{ opacity: curve(clock, 0.05, 0.4, 0, 1) }}>
+            <TileStage width={Math.min(short ? 250 : 320, width * 0.82)} height={stand}>
+              <Planted source={TREE_ART.Basic[stage]} tree={stageNames('Basic')[stage]} visibleHeight={[72, 128, 170, 190][stage] * (short ? 0.76 : 1)} style={{
+                opacity: curve(clock, 0.4, 0.5, 0, 1), transform: [{ scale: curve(clock, 0.4, 0.95, 0.5, 1, back()) }],
+              }} />
+            </TileStage>
+          </Animated.View>
+          <View style={{ position: 'absolute', top: stand - 50, left: 0, right: 0 }}>
+            <Motes n={10} spread={240} riseBy={120} color="#ffe38c" size={3} period={3200} start={0.9} clock={clock} reduce={reduce} seed={9} />
+          </View>
+        </View>
+        <Animated.Text style={[s.kicker, { marginTop: 16 }, rise(clock, 0.7)]}>YOUR NIYYAH</Animated.Text>
+        <Animated.Text accessibilityRole="header" style={[s.title, { marginTop: 4 }, rise(clock, 0.8)]}>Thirty days, alhamdulillah</Animated.Text>
+        <Animated.Text style={[s.sub, { marginTop: 10, fontSize: 17, lineHeight: 24 }, rise(clock, 0.95)]}>“{c.text}”</Animated.Text>
+        {!!c.line && (
+          <Animated.View style={[s.chip, { marginTop: 16, height: undefined, minHeight: 38, paddingLeft: 16, paddingRight: 16 }, rise(clock, 1.15)]}>
+            <Text style={[s.chipText, { fontSize: 15 }]}>{c.line}</Text>
+          </Animated.View>
+        )}
+        <Animated.Text style={[s.sub, { marginTop: 14 }, rise(clock, 1.3)]}>May Allah accept it from you.</Animated.Text>
+      </Layout>
+    </>
+  );
+}
+
 // ─── 7. Welcome back ─────────────────────────────────────────────────────────
 
 function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'welcomeBack' }>; onClose: () => void }) {
@@ -945,6 +1118,7 @@ function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'we
   const { clock, reduce } = useClock(2);
   const { width } = useWindowDimensions();
   const ready = useReady(1.1, reduce);
+  useSound('welcome', 0.2, reduce);
   const tileW = Math.min(260, width * 0.66);
   return (
     <>
@@ -957,7 +1131,8 @@ function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'we
           <Animated.View style={{ opacity: curve(clock, 0.1, 0.5, 0, 1), transform: [{ translateY: curve(clock, 0.1, 0.55, 14, 0) }] }}>
             <TileStage width={tileW} height={190}>
               {/* The seedling's own soil sits on the grass: the picture's soil base is 78% down. */}
-              <Planted source={ICON.seedling} foot={[0.5, 0.78, 0.2, 1]} visibleHeight={46} style={{
+              <Animated.Image source={ICON.seedling} style={{
+                position: 'absolute', width: 80, height: 80, left: -40, top: -60, transformOrigin: '50% 78%',
                 transform: [{ scale: curve(clock, 0.45, 0.95, 0, 1, back()) }],
               }} />
             </TileStage>
@@ -992,7 +1167,7 @@ function WelcomeBackScreen({ c, onClose }: { c: Extract<Celebration, { kind: 'we
  * Shows one celebration full screen. `id` changes for every new one, so each
  * screen starts its animation from the beginning.
  */
-export function CelebrationHost({ item, id, onClose, isDay = false }: { item: Celebration | null; id: number; onClose: () => void; isDay?: boolean }) {
+export function CelebrationHost({ item, id, onClose, onRenewNiyyah, isDay = false }: { item: Celebration | null; id: number; onClose: () => void; onRenewNiyyah: () => void; isDay?: boolean }) {
   const s = isDay ? STYLES.day : STYLES.night;
   const screen = (() => {
     if (!item) return null;
@@ -1003,6 +1178,7 @@ export function CelebrationHost({ item, id, onClose, isDay = false }: { item: Ce
       case 'flourished': return <FlourishedScreen key={id} c={item} onClose={onClose} />;
       case 'freezeSaved': return <FreezeSavedScreen key={id} c={item} onClose={onClose} />;
       case 'weekRecap': return <WeekRecapScreen key={id} c={item} onClose={onClose} />;
+      case 'niyyah': return <NiyyahScreen key={id} c={item} onClose={onClose} onRenew={onRenewNiyyah} />;
       case 'welcomeBack': return <WelcomeBackScreen key={id} c={item} onClose={onClose} />;
     }
   })();
@@ -1105,6 +1281,9 @@ function makeStyles(day: boolean) {
     borderRadius: 14, backgroundColor: day ? 'rgba(12,20,44,0.55)' : 'rgba(232,168,124,0.12)',
   },
   bestText: { flex: 1, fontSize: 14, color: C.text, lineHeight: 19 },
+  niyyahDay: { fontSize: 11.5, fontWeight: '700', letterSpacing: 0.8, color: C.peach },
+  niyyahText: { fontFamily: FONTS.display, fontSize: 17, lineHeight: 22, color: C.text, textAlign: 'center', marginTop: 3 },
+  niyyahLine: { fontSize: 14, lineHeight: 19, color: '#c3cad9', textAlign: 'center', marginTop: 3 },
   brand: { textAlign: 'center', marginTop: 12, fontFamily: FONTS.display, fontSize: 13, ...onSky('rgba(255,255,255,0.28)', 'rgba(255,255,255,0.75)') },
   nextCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 24, marginTop: 28, height: 70, paddingHorizontal: 14,

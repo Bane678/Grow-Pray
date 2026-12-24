@@ -35,6 +35,7 @@ export function LocationSheet({
   manualCity,
   locationOff,
   cityOffClock,
+  offNote = 'Location is off, so you are seeing London times. Search for your city above, or turn location on.',
   onSearch,
   onSelect,
   onUseCurrent,
@@ -46,6 +47,8 @@ export function LocationSheet({
   locationOff: boolean;
   /** The chosen city's clock differs from the phone's, so it is not being used. */
   cityOffClock: boolean;
+  /** What to say while there is no location. */
+  offNote?: string;
   onSearch: (city: string) => Promise<CityResult[]>;
   /** Saves the city, or returns why it can't be used. */
   onSelect: (result: CityResult) => Promise<string | null>;
@@ -171,9 +174,7 @@ export function LocationSheet({
             <>
               <View style={s.firstGroup}>
                 <Group
-                  footer={usingLondon
-                    ? 'Location is off, so you are seeing London times. Search for your city above, or turn location on.'
-                    : undefined}
+                  footer={usingLondon ? offNote : undefined}
                 >
                   {usingLondon ? (
                     <Row

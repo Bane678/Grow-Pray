@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, Animated } from 'react-native
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Svg, { Circle, Line } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
+import { playSound } from '../lib/sounds';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { FONTS } from '../theme/typography';
 import { useQibla } from '../hooks/useQibla';
@@ -150,6 +151,7 @@ export const QiblaScreen = React.memo(function QiblaScreen({
   useEffect(() => {
     if (aligned && !wasAligned.current) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      playSound('qibla');
     }
     wasAligned.current = aligned;
   }, [aligned]);

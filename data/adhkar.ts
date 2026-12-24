@@ -55,7 +55,7 @@ export const DHIKR_CATEGORIES: DhikrCategory[] = [
     id: 'after_salah',
     title: 'After Salah',
     subtitle: 'Adhkar after the obligatory prayer',
-    icon: 'book-open-page-variant',
+    icon: 'hands-pray',
     premium: false,
     items: [
       {

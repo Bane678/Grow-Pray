@@ -55,6 +55,11 @@ export function formatMultiplier(m: number): string {
 /** XP since planting at which a tree flourishes. Mirrors TREE_STAGES in GardenScene. */
 export const FLOURISH_XP = 175;
 
+/** 0 sapling, 1 growing, 2 grown, 3 flourishing, by XP since planting (as GardenScene draws them). */
+export function treeStageIndex(xp: number): 0 | 1 | 2 | 3 {
+  return xp >= FLOURISH_XP ? 3 : xp >= 75 ? 2 : xp >= 15 ? 1 : 0;
+}
+
 /**
  * Trees that flourished between two XP totals, as [tile key, tree type].
  * Only a rise counts, so loading saved XP or a debug change down never fires.
@@ -83,7 +88,7 @@ export function keyOfDayNumber(day: number): string {
 }
 
 /** 0 = Sunday ... 6 = Saturday, for a day number. */
-function weekday(day: number): number {
+export function weekday(day: number): number {
   return new Date(day * 86_400_000).getUTCDay();
 }
 
@@ -286,9 +291,9 @@ export function freezeSavedLine(missed: readonly string[], wholeDays: number): s
 
 // ─── The order screens are shown in ────────────────────────────────────────
 
-export type CelebrationKind = 'freezeSaved' | 'welcomeBack' | 'weekRecap' | 'streak' | 'perfectDay' | 'bonus' | 'flourished';
+export type CelebrationKind = 'freezeSaved' | 'welcomeBack' | 'weekRecap' | 'niyyah' | 'streak' | 'perfectDay' | 'bonus' | 'flourished';
 
-const ORDER: CelebrationKind[] = ['freezeSaved', 'welcomeBack', 'weekRecap', 'streak', 'perfectDay', 'bonus', 'flourished'];
+const ORDER: CelebrationKind[] = ['freezeSaved', 'welcomeBack', 'weekRecap', 'niyyah', 'streak', 'perfectDay', 'bonus', 'flourished'];
 
 /**
  * Adds to the queue in a fixed order, one of each kind at most (the newest
@@ -302,3 +307,146 @@ export function enqueue<T extends { kind: CelebrationKind }>(queue: T[], item: T
   next.push(item);
   return next.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 }
+
+// ─── The niyyah: thirty days of an intention ─────────────────────────────────
+//
+// It is chosen and planted in onboarding, shown in the garden each day, named in
+// the weekly recap, and marked when its thirty days are done. It never leaves
+// the phone.
+
+export const NIYYAH_KEY = '@GrowPray:niyyah';
+/** Which niyyah's thirty days have been marked, by when it was planted. */
+export const NIYYAH_DONE_KEY = '@GrowPray:niyyahDoneFor';
+export const NIYYAH_DAYS = 30;
+
+export interface Niyyah { goalId: string; text: string; name?: string; plantedAt: number }
+
+export function readNiyyah(raw: string | null | undefined): Niyyah | null {
+  try {
+    const v = JSON.parse(raw ?? 'null');
+    if (!v || typeof v.text !== 'string' || !v.text.trim() || !Number.isFinite(v.plantedAt)) return null;
+    return { goalId: typeof v.goalId === 'string' ? v.goalId : '', text: v.text.trim(), name: typeof v.name === 'string' ? v.name : '', plantedAt: v.plantedAt };
+  } catch {
+    return null;
+  }
+}
+
+/** The day it was planted, counted as dayNumberOfKey counts. */
+export function plantedDay(n: Pick<Niyyah, 'plantedAt'>): number {
+  const d = new Date(n.plantedAt);
+  return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+}
+
+/** 1 on the day it was planted, 30 on its last day, more once it is over. */
+export function niyyahDay(n: Pick<Niyyah, 'plantedAt'>, today: number): number {
+  return Math.max(1, today - plantedDay(n) + 1);
+}
+
+const SHORT: Record<string, string> = {
+  '5_on_time': 'pray all five on time',
+  fajr: 'wake for Fajr',
+  consistency: 'build a routine that lasts',
+  focus: 'be more present in salah',
+  character: 'come back to my prayers',
+};
+
+/** "I intend to come back to my prayers." as "come back to my prayers". */
+export function shortNiyyah(n: Pick<Niyyah, 'goalId' | 'text'>): string {
+  return SHORT[n.goalId] ?? n.text.replace(/^I intend to\s+/i, '').replace(/\.$/, '');
+}
+
+/** The quiet line in the garden, or null once its thirty days are over. */
+export function gardenLine(n: Niyyah, today: number): string | null {
+  const day = niyyahDay(n, today);
+  return day > NIYYAH_DAYS ? null : `Day ${day} of ${NIYYAH_DAYS}: ${shortNiyyah(n)}`;
+}
+
+// ─── What was kept ───────────────────────────────────────────────────────────
+
+export interface Kept {
+  prayed: number;
+  /** Prayers there were to pray. Rest days are left out. */
+  possible: number;
+  fajr: number;
+  perfectDays: number;
+  daysPrayed: number;
+  /** Days that counted. */
+  days: number;
+}
+
+export function keptBetween(input: Pick<RecapInput, 'history' | 'isRestDay'>, from: number, to: number): Kept {
+  const k: Kept = { prayed: 0, possible: 0, fajr: 0, perfectDays: 0, daysPrayed: 0, days: 0 };
+  for (let d = from; d <= to; d++) {
+    const done = PRAYERS.filter((p) => (input.history[keyOfDayNumber(d)] ?? []).includes(p));
+    if (input.isRestDay(d) && done.length === 0) continue;
+    k.days++;
+    k.possible += PRAYERS.length;
+    k.prayed += done.length;
+    if (done.includes('Fajr')) k.fajr++;
+    if (done.length === PRAYERS.length) k.perfectDays++;
+    if (done.length > 0) k.daysPrayed++;
+  }
+  return k;
+}
+
+/** What they did towards it, in one line. Null when there is nothing kind and true to say. */
+export function keptLine(goalId: string, k: Kept): string | null {
+  const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  if (goalId === 'fajr' && k.fajr > 0) return `You prayed Fajr on ${days(k.fajr)}.`;
+  if (goalId === '5_on_time' && k.perfectDays > 0) return `You prayed all five on ${days(k.perfectDays)}.`;
+  if (goalId === 'consistency' && k.daysPrayed > 0) return `You prayed on ${days(k.daysPrayed)}.`;
+  if (goalId === 'character' && k.prayed > 0) return `You came back to ${k.prayed} ${k.prayed === 1 ? 'prayer' : 'prayers'}.`;
+  return k.prayed > 0 ? `You logged ${k.prayed} ${k.prayed === 1 ? 'prayer' : 'prayers'}.` : null;
+}
+
+/** For the weekly recap: which day it ended on, and what was kept that week. */
+export function recapNiyyah(n: Niyyah, input: Pick<RecapInput, 'history' | 'isRestDay'>, endKey: string): { day: number; text: string; line: string | null } | null {
+  const end = dayNumberOfKey(endKey);
+  if (end === null || end < plantedDay(n) || niyyahDay(n, end) > NIYYAH_DAYS) return null;
+  return { day: niyyahDay(n, end), text: n.text, line: keptLine(n.goalId, keptBetween(input, Math.max(end - 6, plantedDay(n)), end)) };
+}
+
+/** Its thirty days are over and that hasn't been marked yet. */
+export function niyyahDue(n: Niyyah | null, today: number, doneFor: string | null): boolean {
+  return !!n && niyyahDay(n, today) > NIYYAH_DAYS && doneFor !== String(n.plantedAt);
+}
+
+// ─── Thirty days ahead ───────────────────────────────────────────────────────
+//
+// Shown once in onboarding. These follow the garden's real rules (useGardenState
+// and togglePrayerCompleted); lib/niyyah.test.ts fails if the two drift apart.
+
+const XP_A_PRAYER = 5;
+const FRIDAY_XP = 3;
+/** XP that turns the whole of a new person's garden green. */
+export const GREEN_XP = 104;
+/** XP at which a tree reaches its last stage. */
+export const GROWN_XP = 175;
+
+/** XP earned by each of the next `days` days, praying all five, starting tomorrow. */
+export function xpAhead(today: number, days = NIYYAH_DAYS): number[] {
+  let xp = 0;
+  return Array.from({ length: days }, (_, i) => {
+    const bonus = BONUS_TIERS.find((t) => i >= t.minDays)!.multiplier;
+    xp += PRAYERS.length * Math.round((XP_A_PRAYER + (weekday(today + 1 + i) === 5 ? FRIDAY_XP : 0)) * bonus);
+    return xp;
+  });
+}
+
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function dayName(day: number): string {
+  const [, m, d] = keyOfDayNumber(day).split('-').map(Number);
+  return `${d} ${MONTHS[m - 1]}`;
+}
+
+/** The days three things would happen, praying all five from tomorrow. */
+export function daysAhead(today: number) {
+  const xp = xpAhead(today);
+  const on = (need: number) => today + 1 + xp.findIndex((x) => x >= need);
+  return { green: on(GREEN_XP), grown: on(GROWN_XP), last: today + NIYYAH_DAYS - 1 };
+}
+
+/** Trees in the picture, beside the two everyone has. Bought with coins, and none of them Premium. */
+export const AHEAD_TREES: Record<string, string> = {
+  '0,3': 'Palm', '2,6': 'Oak', '3,0': 'CherryBlossom', '6,4': 'Willow', '4,6': 'Maple',
+};

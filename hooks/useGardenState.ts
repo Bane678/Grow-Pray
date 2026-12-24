@@ -1,5 +1,8 @@
 import { restOverlapMs, type RestSpan } from '../lib/prayerRecord';
+import { clearSharedTiles, deadTreeStands } from '../lib/deadTrees';
+import { afterPrayer, fadedDays, fadeEdge, fadeStep, loadClock, ringFade } from '../lib/gardenFade';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { TREE_CATALOG } from '../components/ShopModal';
 
@@ -19,6 +22,8 @@ export interface GardenData {
   plantedTrees: Record<string, PlantedTree>; // "row,col" → tree info
   lastExpansionSize: number;                 // Track last grid expansion for celebration
   lastXPGainTimestamp: number;               // Date.now() when XP was last earned (for decay)
+  fadeCarried?: number;                      // days of fading that prayers have not undone yet
+  clockKept?: boolean;                       // that time is real: see loadClock in lib/gardenFade
 }
 
 export interface GardenStateResult {
@@ -26,6 +31,7 @@ export interface GardenStateResult {
   loading: boolean;
   // Computed tile states
   getTileState: (row: number, col: number) => TileState;
+  isFaded: (row: number, col: number) => boolean;
   // Recovery info
   totalRecoveredTiles: number;
   totalRecoveringTiles: number;
@@ -37,6 +43,8 @@ export interface GardenStateResult {
   pendingGridSize: number;
   confirmExpansion: () => Promise<void>;
   gridLimitReached: boolean;
+  /** At the size limit with every tile green: there is no ground left to win back. */
+  gardenFull: boolean;
   // Recovery queue
   recoveryQueue: Array<{ row: number; col: number; phase: 'recovering' | 'recovered'; cumulativeXP: number }>;
   // Tile transitions (for ripple animation)
@@ -346,6 +354,7 @@ const DEFAULT_GARDEN: GardenData = {
   plantedTrees: {},
   lastExpansionSize: INITIAL_GRID_SIZE,
   lastXPGainTimestamp: Date.now(),
+  clockKept: true,
 };
 
 // Tile transition tracking for ripple animation
@@ -364,8 +373,7 @@ const NO_RESTS: readonly RestSpan[] = [];
  * Time since the last XP gain that counts towards decay, in days. Rest periods
  * are left out: a garden is promised to be as it was left when a rest ends.
  */
-function idleDays(lastXPGainTimestamp: number, rests: readonly RestSpan[]): number {
-  const now = Date.now();
+function idleDays(lastXPGainTimestamp: number, now: number, rests: readonly RestSpan[]): number {
   const idleMs = now - lastXPGainTimestamp - restOverlapMs(lastXPGainTimestamp, now, rests);
   return Math.max(0, idleMs) / 86400000;
 }
@@ -377,6 +385,8 @@ export function useGardenState(
   userMaxGridSize?: number,
   /** Finished and running rest periods; time inside them does not decay the garden. */
   restSpans: readonly RestSpan[] = NO_RESTS,
+  /** Whether `xp` is the saved amount yet. Until then it is 0. */
+  xpLoaded: boolean = true,
 ): GardenStateResult {
   const effectiveMaxGrid = userMaxGridSize ?? MAX_GRID_SIZE;
   const [gardenData, setGardenData] = useState<GardenData>(DEFAULT_GARDEN);
@@ -412,19 +422,32 @@ export function useGardenState(
   }, [saveGarden]);
 
   // ─── Decay tracking: auto-update timestamp when XP increases ──────────────
-  const prevXPRef = useRef(xp);
+  // Only XP that was earned. On every launch it also jumps from 0 to the saved
+  // amount, and counting that as a prayer meant a garden could never fade.
+  const prevXPRef = useRef<number | null>(null);
+  const restSpansRef = useRef(restSpans);
+  restSpansRef.current = restSpans;
+  const fadeEdgeRef = useRef(0);
   useEffect(() => {
-    if (!loading && xp > prevXPRef.current) {
-      prevXPRef.current = xp;
-      setGardenData(prev => {
-        const updated = { ...prev, lastXPGainTimestamp: Date.now() };
-        saveGarden(updated);
-        return updated;
-      });
-    } else {
-      prevXPRef.current = xp;
-    }
-  }, [xp, loading, saveGarden]);
+    if (loading || !xpLoaded) return;
+    const before = prevXPRef.current;
+    prevXPRef.current = xp;
+    if (before === null || xp <= before) return;
+    setGardenData(prev => {
+      const now = Date.now();
+      const faded = fadedDays(prev.fadeCarried ?? 0, idleDays(prev.lastXPGainTimestamp, now, restSpansRef.current));
+      const updated = { ...prev, lastXPGainTimestamp: now, clockKept: true, fadeCarried: afterPrayer(faded, fadeEdgeRef.current) };
+      saveGarden(updated);
+      return updated;
+    });
+  }, [xp, xpLoaded, loading, saveGarden]);
+
+  // The app can sit in the background for days, so look again when it comes back.
+  const [asOf, setAsOf] = useState(() => Date.now());
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') setAsOf(Date.now()); });
+    return () => sub.remove();
+  }, []);
 
   // ─── Max ring reached (for decay calculation) ─────────────────────────────
   const maxRingReached = useMemo(() => {
@@ -447,10 +470,11 @@ export function useGardenState(
           AsyncStorage.getItem(INVENTORY_STORAGE_KEY),
         ]);
         if (stored) {
-          const parsed = JSON.parse(stored) as GardenData;
-          // Migration: add lastXPGainTimestamp for existing users
-          if (!parsed.lastXPGainTimestamp) parsed.lastXPGainTimestamp = Date.now();
+          const saved = JSON.parse(stored) as GardenData;
+          const parsed = loadClock(saved, Date.now());
+          parsed.deadTreesRemoved = clearSharedTiles(parsed.deadTreesRemoved ?? [], parsed.plantedTrees ?? {});
           setGardenData(parsed);
+          if (parsed !== saved) saveGarden(parsed);
         }
         if (storedInventory) {
           setTreeInventory(JSON.parse(storedInventory) as Record<string, number>);
@@ -581,36 +605,33 @@ export function useGardenState(
   const clearTransitions = useCallback(() => setPendingTransitions([]), []);
 
   // ─── Get tile state (main API) - includes decay ──────────────────────────
+  // The rules are in lib/gardenFade. `step` is a whole number, so the tiles are
+  // only worked out again when one of them would look different.
+  const daysSinceLastXP = gardenData.lastXPGainTimestamp ? idleDays(gardenData.lastXPGainTimestamp, asOf, restSpans) : 0;
+  const step = fadeStep(fadedDays(gardenData.fadeCarried ?? 0, daysSinceLastXP));
+  const edge = fadeEdge(maxRingReached, gridSize);
+  fadeEdgeRef.current = edge;
+  const fadeAt = useCallback((row: number, col: number) => {
+    if (initialRecoveredSet.has(`${row},${col}`)) return 'none'; // the middle five never fade
+    const center = Math.floor(MAX_GRID_SIZE / 2);
+    return ringFade(edge - Math.max(Math.abs(row - center), Math.abs(col - center)), step);
+  }, [initialRecoveredSet, edge, step]);
+
   const getTileState = useCallback((row: number, col: number): TileState => {
     const key = `${row},${col}`;
-    // Center cross (initial 5 tiles) never decays
     if (initialRecoveredSet.has(key)) return 'recovered';
+    // From XP, or bought with coins
+    const grown = gardenData.tileOverrides[key] || tileStatesFromXP.get(key) || 'dead';
+    const fade = fadeAt(row, col);
+    if (fade === 'bare') return 'dead';
+    return fade === 'patchy' && grown === 'recovered' ? 'recovering' : grown;
+  }, [initialRecoveredSet, gardenData.tileOverrides, tileStatesFromXP, fadeAt]);
 
-    // Base state from XP progress or coin-skip overrides
-    const normalState = gardenData.tileOverrides[key] || tileStatesFromXP.get(key) || 'dead';
-
-    // Apply decay if there's been inactivity
-    if (normalState !== 'dead' && gardenData.lastXPGainTimestamp && maxRingReached > 0) {
-      const daysSince = idleDays(gardenData.lastXPGainTimestamp, restSpans);
-      const effectiveDays = Math.max(0, daysSince - 1); // 1-day grace period
-      if (effectiveDays > 0) {
-        const center = Math.floor(MAX_GRID_SIZE / 2);
-        const ringDistance = Math.max(Math.abs(row - center), Math.abs(col - center));
-        const outwardDist = maxRingReached - ringDistance; // 0 = outermost reached ring
-        if (outwardDist >= 0) {
-          const fullyDeadRings = Math.floor(effectiveDays / 2);
-          // Rings closer to the edge than fullyDeadRings → dead
-          if (outwardDist < fullyDeadRings) return 'dead';
-          // The ring currently decaying: recovered tiles demote to recovering
-          if (outwardDist === fullyDeadRings && normalState === 'recovered') {
-            return 'recovering';
-          }
-        }
-      }
-    }
-
-    return normalState;
-  }, [initialRecoveredSet, gardenData.tileOverrides, tileStatesFromXP, gardenData.lastXPGainTimestamp, maxRingReached, restSpans]);
+  /** Ground that had started to grow and has faded. Prayer brings it back, so it is never for sale. */
+  const isFaded = useCallback((row: number, col: number): boolean => {
+    const key = `${row},${col}`;
+    return fadeAt(row, col) !== 'none' && (gardenData.tileOverrides[key] || tileStatesFromXP.get(key) || 'dead') !== 'dead';
+  }, [fadeAt, gardenData.tileOverrides, tileStatesFromXP]);
 
   // ─── Count tiles ──────────────────────────────────────────────────────────
   const { totalRecoveredTiles, totalRecoveringTiles } = useMemo(() => {
@@ -676,7 +697,7 @@ export function useGardenState(
   const skipRecoveryWithCoins = useCallback(async (row: number, col: number): Promise<boolean> => {
     const key = `${row},${col}`;
     const state = getTileState(row, col);
-    if (state !== 'recovering') return false;
+    if (state !== 'recovering' || isFaded(row, col)) return false;
 
     const cost = getSkipCost(row, col);
     if (coins < cost) return false;
@@ -690,7 +711,7 @@ export function useGardenState(
     setGardenData(updated);
     await saveGarden(updated);
     return true;
-  }, [gardenData, coins, getTileState, getSkipCost, onSpendCoins, saveGarden]);
+  }, [gardenData, coins, getTileState, isFaded, getSkipCost, onSpendCoins, saveGarden]);
 
   // ─── Dead tree removal ─────────────────────────────────────────────────────
   const isDeadTreeRemoved = useCallback((row: number, col: number): boolean => {
@@ -726,6 +747,7 @@ export function useGardenState(
   const plantTree = useCallback(async (row: number, col: number, treeType: string, currentXP: number): Promise<boolean> => {
     const key = `${row},${col}`;
     if (getTileState(row, col) !== 'recovered') return false;
+    if (deadTreeStands(row, col, gardenData.deadTreesRemoved)) return false;
     if (gardenData.plantedTrees[key]) return false;
 
     const updated = {
@@ -790,6 +812,7 @@ export function useGardenState(
 
     // Target must be fully recovered and not the center (main tree) tile.
     if (getTileState(toRow, toCol) !== 'recovered') return false;
+    if (deadTreeStands(toRow, toCol, gardenData.deadTreesRemoved)) return false;
     const center = Math.floor(MAX_GRID_SIZE / 2);
     if (toRow === center && toCol === center) return false;
 
@@ -858,9 +881,6 @@ export function useGardenState(
   }, [treeInventory]);
 
   // ─── Decay status ──────────────────────────────────────────────────────────
-  const daysSinceLastXP = gardenData.lastXPGainTimestamp
-    ? idleDays(gardenData.lastXPGainTimestamp, restSpans)
-    : 0;
   const isDecaying = daysSinceLastXP > 1; // Past the 1-day grace period
 
   const updateLastXPTimestamp = useCallback(async () => {
@@ -1043,6 +1063,7 @@ export function useGardenState(
     gardenData,
     loading,
     getTileState,
+    isFaded,
     totalRecoveredTiles,
     totalRecoveringTiles,
     nextRecoveryXP,
@@ -1052,6 +1073,7 @@ export function useGardenState(
     pendingGridSize,
     confirmExpansion,
     gridLimitReached,
+    gardenFull: gridSize >= effectiveMaxGrid && effectiveMaxGrid < MAX_GRID_SIZE && totalRecoveredTiles >= gridSize * gridSize,
     recoveryQueue,
     pendingTransitions,
     clearTransitions,

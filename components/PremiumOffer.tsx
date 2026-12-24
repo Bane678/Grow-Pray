@@ -30,6 +30,19 @@ import { dayLabel, reminderDay, trialEndsOn } from '../lib/trialReminder';
 
 const HERO = require('../assets/Garden Assets/Paywall/Paywall_Header.jpg');
 const HERO_RATIO = 780 / 1179; // the picture's height over its width
+const HERO_SKY = '#0a111d'; // its topmost sky, carried on above it
+const CROWN = 0.215; // how far down the picture the tallest tree starts
+const ROOTS = 0.8; // and where the lowest roots end
+
+// Full screen, the whole offer has to be readable without scrolling. These are
+// the same things in the same order, a little closer together each step; the
+// page takes the first that fits. Only very large text sizes ever scroll.
+const FITS = [
+  { title: 33, titleLine: 40, icon: 44, glyph: 22, gap: 12, oneLine: false, plus: true, step: 47, plan: 60, planGap: 16, cta: 54 },
+  { title: 31, titleLine: 37, icon: 40, glyph: 20, gap: 9, oneLine: false, plus: false, step: 43, plan: 54, planGap: 15, cta: 52 },
+  { title: 29, titleLine: 34, icon: 36, glyph: 18, gap: 8, oneLine: true, plus: false, step: 40, plan: 50, planGap: 14, cta: 50 },
+  { title: 26, titleLine: 30, icon: 32, glyph: 17, gap: 5, oneLine: true, plus: false, step: 37, plan: 46, planGap: 13, cta: 48 },
+];
 
 // Apple requires working links to the Terms of Use and Privacy Policy wherever
 // a subscription is sold (Guideline 3.1.2).
@@ -140,8 +153,25 @@ export function PremiumOffer(props: PremiumOfferProps) {
   // the trees. Onboarding's card is shorter still, so there it is framed on the
   // trees themselves (crowns to roots) and the grass below fades into the card.
   const naturalH = boxW * HERO_RATIO;
-  const heroH = card ? naturalH * 0.62 : Math.min(naturalH, Math.max(winH * 0.27, insets.top + 150));
-  const heroTop = card ? -naturalH * 0.18 : heroH - naturalH;
+  //
+  // Full screen, the crowns start just below the clock and the notch, and the
+  // picture takes whatever height the words leave over.
+  const [fitStep, setFitStep] = useState(0);
+  const [pageH, setPageH] = useState(winH);
+  // The height of the words, and which step it was measured at: moving on again
+  // before the new step has been measured would skip straight to the tightest.
+  const [words, setWords] = useState({ step: -1, h: 0 });
+  const fit = FITS[fitStep];
+  const bottomPad = Math.max(insets.bottom - 6, 12);
+  const crownGap = insets.top + 6;
+  const leastHero = crownGap + naturalH * (ROOTS - CROWN) * (fitStep === FITS.length - 1 ? 0.8 : 1);
+  const spare = pageH - bottomPad - words.h;
+  const fits = spare >= leastHero;
+  useEffect(() => {
+    if (!card && words.step === fitStep && !fits && fitStep < FITS.length - 1) setFitStep(fitStep + 1);
+  }, [card, words, fits, fitStep]);
+  const heroH = card ? naturalH * 0.62 : Math.min(Math.max(spare, leastHero), crownGap + naturalH * (1 - CROWN));
+  const heroTop = card ? -naturalH * 0.18 : crownGap - naturalH * CROWN;
 
   const pick = (p: Plan) => {
     onPlan(p);
@@ -149,10 +179,11 @@ export function PremiumOffer(props: PremiumOfferProps) {
   };
 
   // Onboarding's card has less room, so the same three things in one line each.
+  const short = card || fit.oneLine;
   const features = [
-    { icon: 'tree' as const, text: card ? 'Every tree' : 'Every tree\nin the shop' },
-    { icon: 'arrow-expand-all' as const, text: card ? 'No garden limit' : 'A garden\nwith no limit' },
-    { icon: 'snowflake' as const, text: card ? `${PREMIUM_LIMITS.monthlyFreeFreezes} freezes a month` : `${PREMIUM_LIMITS.monthlyFreeFreezes} streak freezes\na month` },
+    { icon: 'tree' as const, text: short ? 'Every tree' : 'Every tree\nin the shop' },
+    { icon: 'arrow-expand-all' as const, text: short ? 'No garden limit' : 'A garden\nwith no limit' },
+    { icon: 'snowflake' as const, text: short ? `${PREMIUM_LIMITS.monthlyFreeFreezes} freezes a month` : `${PREMIUM_LIMITS.monthlyFreeFreezes} streak freezes\na month` },
   ];
   const steps = [
     { icon: 'lock-open-variant' as const, title: 'Today: everything opens', sub: `All of Premium, free for ${trialDays} days.`, lit: true },
@@ -160,41 +191,42 @@ export function PremiumOffer(props: PremiumOfferProps) {
     { icon: 'check' as const, title: `Day ${trialDays}: your plan begins`, sub: `Cancel any time before ${endsOn}.` },
   ];
 
+  const icon = card ? 36 : fit.icon;
+  const planSize = { minHeight: card ? 50 : fit.plan, paddingVertical: card || fitStep > 0 ? 6 : 10 };
+
   const body = (
     <>
-      <View style={{ height: heroH, overflow: 'hidden' }}>
+      <View style={{ height: heroH, overflow: 'hidden', backgroundColor: card ? undefined : HERO_SKY }}>
         <Image source={HERO} style={{ position: 'absolute', left: 0, top: heroTop, width: boxW, height: naturalH }} resizeMode="cover" />
         <View style={{ position: 'absolute', left: 0, top: heroTop, width: boxW, height: naturalH }}>
           <Fireflies width={boxW} height={naturalH} />
         </View>
-        {card && (
-          <LinearGradient pointerEvents="none" colors={['rgba(15,21,38,0)', C.navy]} locations={[0, 1]}
-            style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 18 }} />
-        )}
+        <LinearGradient pointerEvents="none" colors={['rgba(15,21,38,0)', C.navy]} locations={[0, 1]}
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: card ? 18 : 28 }} />
       </View>
 
-      <View style={{ paddingHorizontal: card ? 16 : 20 }}>
-        <Text accessibilityRole="header" style={[s.title, card && { fontSize: 29, lineHeight: 33, marginTop: 2 }]}>
+      <View style={{ paddingHorizontal: card ? 16 : 20 }} onLayout={e => setWords({ step: fitStep, h: e.nativeEvent.layout.height })}>
+        <Text accessibilityRole="header" style={[s.title, card ? { fontSize: 29, lineHeight: 33, marginTop: 2 } : { fontSize: fit.title, lineHeight: fit.titleLine }]}>
           Grow Pray <Text style={{ color: C.gold }}>Premium</Text>
         </Text>
         {!!context && <Text style={s.context}>{context}</Text>}
 
-        <View style={[s.features, card && { marginTop: 10 }]}>
+        <View style={[s.features, { marginTop: card ? 10 : fit.gap }]}>
           {features.map(f => (
             <View key={f.icon} style={s.feature}>
-              <View style={[s.featureIcon, card && { width: 36, height: 36, borderRadius: 18 }]}>
-                <MaterialCommunityIcons name={f.icon} size={card ? 18 : 22} color={C.peach} />
+              <View style={[s.featureIcon, { width: icon, height: icon, borderRadius: icon / 2 }]}>
+                <MaterialCommunityIcons name={f.icon} size={card ? 18 : fit.glyph} color={C.peach} />
               </View>
-              <Text style={[s.featureText, card && { fontSize: 13, lineHeight: 17 }]}>{f.text}</Text>
+              <Text style={[s.featureText, short && { fontSize: 13, lineHeight: 17 }, !card && fitStep === 3 && { marginTop: 4 }]}>{f.text}</Text>
             </View>
           ))}
         </View>
-        {!card && <Text style={s.plus}>Plus {PREMIUM_LIMITS.coinMultiplier}× coins, insights, verse notes and more.</Text>}
+        {!card && fit.plus && <Text style={s.plus}>Plus {PREMIUM_LIMITS.coinMultiplier}× coins, insights, verse notes and more.</Text>}
 
         {trial && (
-          <View style={[s.timeline, card && { marginTop: 10 }]}>
+          <View style={[s.timeline, { marginTop: card ? 10 : fit.gap + 2 }]}>
             {steps.map((st, i) => (
-              <View key={st.title} style={[s.step, card && { minHeight: 41 }]}>
+              <View key={st.title} style={[s.step, { minHeight: card ? 41 : fit.step }]}>
                 <View style={s.stepRail}>
                   {i < steps.length - 1 && <View style={s.stepLine} />}
                   <View style={[s.stepIcon, st.lit && s.stepIconLit]}>
@@ -202,19 +234,19 @@ export function PremiumOffer(props: PremiumOfferProps) {
                   </View>
                 </View>
                 <View style={{ flex: 1, paddingTop: 2 }}>
-                  <Text style={[s.stepTitle, card && { fontSize: 14.5 }]}>{st.title}</Text>
-                  <Text style={[s.stepSub, card && { fontSize: 12.5 }]}>{st.sub}</Text>
+                  <Text style={[s.stepTitle, short && { fontSize: 14.5 }]}>{st.title}</Text>
+                  <Text style={[s.stepSub, short && { fontSize: 13, marginTop: 0 }]}>{st.sub}</Text>
                 </View>
               </View>
             ))}
           </View>
         )}
 
-        <View style={[s.plans, card && { marginTop: 8 }]}>
+        <View style={[s.plans, { marginTop: card ? 8 : fit.gap }]}>
           <TouchableOpacity
             accessibilityRole="radio" accessibilityState={{ selected: plan === 'monthly' }}
             onPress={() => pick('monthly')} activeOpacity={0.85}
-            style={[s.plan, plan === 'monthly' && s.planOn, card && { minHeight: 50, paddingVertical: 7 }]}
+            style={[s.plan, plan === 'monthly' && s.planOn, planSize]}
           >
             <Text style={s.planName}>Monthly</Text>
             <View style={{ flex: 1 }} />
@@ -225,12 +257,12 @@ export function PremiumOffer(props: PremiumOfferProps) {
           <TouchableOpacity
             accessibilityRole="radio" accessibilityState={{ selected: plan === 'yearly' }}
             onPress={() => pick('yearly')} activeOpacity={0.85}
-            style={[s.plan, plan === 'yearly' && s.planOn, { marginTop: card ? 14 : 16 }, card && { minHeight: 50, paddingVertical: 7 }]}
+            style={[s.plan, plan === 'yearly' && s.planOn, planSize, { marginTop: card ? 14 : fit.planGap }]}
           >
             <View style={s.badge}>
               <Text style={s.badgeText}>{prices.savings ? `Save ${prices.savings}` : 'Best value'}</Text>
             </View>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, paddingTop: card ? 0 : 5 }}>
               <Text style={s.planName}>Yearly</Text>
               <Text style={s.planMeta} numberOfLines={1}>
                 {prices.savings ? <><Text style={s.strike}>{prices.yearlyOriginal}</Text>{'  '}</> : null}
@@ -244,7 +276,7 @@ export function PremiumOffer(props: PremiumOfferProps) {
 
         <TouchableOpacity
           accessibilityRole="button" onPress={onStart} disabled={purchasing} activeOpacity={0.85}
-          style={[s.cta, card && { marginTop: 12, height: 50 }, purchasing && { opacity: 0.75 }]}
+          style={[s.cta, { marginTop: card ? 12 : fit.gap + 2, height: card ? 50 : fit.cta }, purchasing && { opacity: 0.75 }]}
         >
           {purchasing
             ? <ActivityIndicator color={C.ink} />
@@ -297,10 +329,11 @@ export function PremiumOffer(props: PremiumOfferProps) {
     <View style={{ flex: 1, backgroundColor: C.navy }}>
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={{ flexGrow: 1, paddingBottom: Math.max(insets.bottom - 6, 12) }}
+        contentContainerStyle={{ flexGrow: 1, paddingBottom: bottomPad }}
         showsVerticalScrollIndicator={false}
         bounces={false}
-        onLayout={e => setBoxW(e.nativeEvent.layout.width)}
+        scrollEnabled={!fits}
+        onLayout={e => { setBoxW(e.nativeEvent.layout.width); setPageH(e.nativeEvent.layout.height); }}
       >
         {body}
       </ScrollView>

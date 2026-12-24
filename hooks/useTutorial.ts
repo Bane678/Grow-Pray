@@ -24,7 +24,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'garden',
     title: 'This is your garden',
-    body: 'Pray on time and it grows. Miss prayers and it withers. Pinch to zoom, drag to look around.',
+    body: 'Pray on time and it grows. Miss prayers and it withers. Drag to look around, pinch to zoom, and twist two fingers to turn it.',
     placement: 'center',
   },
   {
@@ -50,7 +50,7 @@ export const TUTORIAL_STEPS: TutorialStep[] = [
   {
     id: 'tabs',
     title: 'Explore the rest',
-    body: 'Challenges, the shop, your history, and dhikr are all down here.',
+    body: 'Challenges, the shop, your history, the Qur’an and dhikr are all down here.',
   },
 ];
 

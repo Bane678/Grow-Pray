@@ -1,9 +1,18 @@
 import React, { useRef, useState, useEffect, useLayoutEffect, useMemo, useCallback } from 'react';
-import { View, Text, StyleSheet, Image, Animated, Easing, Dimensions } from 'react-native';
-import { GestureHandlerRootView, PinchGestureHandler, PanGestureHandler, State, Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { View, Text, StyleSheet, Image, Animated, Easing, Dimensions, type ViewStyle } from 'react-native';
+import { GestureHandlerRootView, PinchGestureHandler, RotationGestureHandler, PanGestureHandler, State, Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { TileState, PlantedTree, TileTransition } from '../hooks/useGardenState';
 import { TREE_CATALOG } from './ShopModal';
-import { Audio } from 'expo-av';
+import { Underlay } from './onboarding/GardenPicture';
+import { DEAD_TREE_PLACES } from '../lib/deadTrees';
+import { standAt } from '../lib/treeFeet';
+import { GroundTile } from './GroundTile';
+import { GroundSides } from './GroundSides';
+import { ARRIVAL_MS, GardenArrival, SETTLED_MS, THUMP_MS, arrivalShake, growIn, springUp } from './GardenArrival';
+import { playSound, stopSound } from '../lib/sounds';
+import { FADED_TREES } from './fadedTrees';
+import { DEAD_ZONE, GAIN, normalAngle, panAfterTurn, restingAngle, spinOn, turnFor, turnPoint, twistFor, type Point } from '../lib/gardenTurn';
+import { useReduceMotion } from './Celebrations';
 import * as Haptics from 'expo-haptics';
 
 const PARTICLE_IMAGES = [
@@ -364,6 +373,49 @@ const SCALED_HEIGHT = TILE_HEIGHT * DISPLAY_SCALE;
 const STEP_X = SCALED_WIDTH / 2;
 const STEP_Y = SCALED_HEIGHT / 2;
 
+// ─── Turning the garden ──────────────────────────────────────────────────────
+// How much the slanted view squashes the ground. See lib/gardenTurn.
+const SQUASH = SCALED_HEIGHT / SCALED_WIDTH;
+
+/** How many screens wide the garden is. The view steps back this far to show all of it. */
+const farOut = (gridSize: number) => Math.max(1, (gridSize * SCALED_WIDTH) / SCREEN_W);
+
+type Turn = NonNullable<ViewStyle['transform']>;
+/** The ground turned by an angle: stretched square, turned, squashed again. */
+const groundTurn = (rotate: any): any[] => [{ scaleY: SQUASH }, { rotate }, { scaleY: 1 / SQUASH }];
+// Far past anything two fingers can do, so the angle is never cut short.
+const ANGLES = 20;
+const asAngle = (value: { interpolate: Animated.Value['interpolate'] }, sign: 1 | -1) => value.interpolate({
+    inputRange: [-ANGLES, ANGLES],
+    outputRange: [`${-ANGLES * sign}rad`, `${ANGLES * sign}rad`],
+});
+
+/**
+ * Something standing at a spot on the ground. The ground under it turns; this
+ * undoes the turn about that spot, so it moves round with the garden but stays
+ * upright. It has no size of its own, and what is inside is placed around (0, 0).
+ */
+function Upright({ x, y, z, turn, children }: { x: number; y: number; z?: number; turn: Turn; children: React.ReactNode }) {
+    return (
+        <Animated.View pointerEvents="none" style={{ position: 'absolute', left: x, top: y, width: 0, height: 0, zIndex: z, transform: turn }}>
+            {children}
+        </Animated.View>
+    );
+}
+
+// The order things are drawn in. The ground is at the bottom, then everything
+// standing on it from back to front, then the marks that must never be hidden.
+const Z_SELECTED = 900;
+const Z_COVER = 950;
+const Z_STANDING = 2000;
+const Z_MARKS = 5000;
+
+/** Which part of the garden to draw. Everything else is off the screen. */
+type Cull =
+    | { kind: 'window'; minX: number; maxX: number; minY: number; maxY: number }
+    // While it turns, any spot this near the middle of the screen may swing into view.
+    | { kind: 'turning'; at: Point; reach: number };
+
 const ASSETS = {
     deadTile: require('../assets/Garden Assets/Ground Tiles/Dead_Tile.png'),
     recoveringTile: require('../assets/Garden Assets/Ground Tiles/Recovering_Tile.png'),
@@ -416,6 +468,14 @@ const ASSETS = {
     grassBlades: require('../assets/Garden Assets/Ground Tiles/Grass_Blades.png'),
     mushrooms: require('../assets/Garden Assets/Ground Tiles/Mushrooms.png'),
     clovers: require('../assets/Garden Assets/Ground Tiles/Clovers.png'),
+    tuft1: require('../assets/Garden Assets/Ground Tiles/Tuft_1.png'),
+    tuft2: require('../assets/Garden Assets/Ground Tiles/Tuft_2.png'),
+    tuft3: require('../assets/Garden Assets/Ground Tiles/Tuft_3.png'),
+    tuft4: require('../assets/Garden Assets/Ground Tiles/Tuft_4.png'),
+    tuft5: require('../assets/Garden Assets/Ground Tiles/Tuft_5.png'),
+    tuft6: require('../assets/Garden Assets/Ground Tiles/Tuft_6.png'),
+    tuft7: require('../assets/Garden Assets/Ground Tiles/Tuft_7.png'),
+    tuft8: require('../assets/Garden Assets/Ground Tiles/Tuft_8.png'),
     // Effect sprites
     emberMote: require('../assets/Garden Assets/Effects/Ember_Mote.png'),
     dewSparkle: require('../assets/Garden Assets/Effects/Dew_Sparkle.png'),
@@ -424,37 +484,6 @@ const ASSETS = {
     fruitCommon:   require('../assets/Garden Assets/Effects/Fruit_Common.png'),
     fruitPremium:  require('../assets/Garden Assets/Effects/Fruit_Premium.png'),
 };
-
-const WOOD_CHOP_SOUND = require('../assets/sounds/Wood_Chopping_Noise.m4a');
-
-// ─── Invalid-drop sound ──────────────────────────────────────────────────────
-// Preloaded once at module level rather than created per drop: a rejected drag
-// is exactly the moment a 200-400ms createAsync delay would be felt, since the
-// sound has to land with the error flash and the haptic, not after them.
-//
-// The conventional descending two-tone error beep (660Hz, gap, 494Hz), but
-// softened: sine-based with light harmonics instead of a square-wave buzzer,
-// kept under 700Hz so it never turns piercing, and played at low volume. The
-// shape is what makes it read instantly as "no"; the timbre is what keeps it
-// from scolding, which would be out of key with the rest of this app.
-const DROP_ERROR_SOUND = require('../assets/sounds/error_beep.wav');
-
-let _dropErrorSound: Audio.Sound | null = null;
-(async () => {
-    try {
-        const { sound } = await Audio.Sound.createAsync(DROP_ERROR_SOUND, { shouldPlay: false, volume: 0.45 });
-        _dropErrorSound = sound;
-    } catch { /* silent fail - the flash and haptic still land */ }
-})();
-
-/** Fire-and-forget; rewinds first so rapid repeated rejections each sound. */
-function playDropError() {
-    const s = _dropErrorSound;
-    if (!s) return;
-    s.setPositionAsync(0)
-        .then(() => s.playAsync())
-        .catch(() => { /* non-critical */ });
-}
 
 // Tree dimensions (actual asset is 848x1264)
 const TREE_WIDTH = 848;
@@ -493,47 +522,23 @@ const DEAD_TREE_SCALE = 0.08;
 const SCALED_DEAD_TREE_WIDTH = DEAD_TREE_WIDTH * DEAD_TREE_SCALE;
 const SCALED_DEAD_TREE_HEIGHT = DEAD_TREE_HEIGHT * DEAD_TREE_SCALE * TREE_SQUASH;
 
-// Generate consistent dead tree positions (seeded for consistency)
-// Dead trees only appear on 'dead' tiles, ~15% chance per tile
-const generateDeadTreePositions = (maxGridSize: number) => {
-    const positions: Array<{ row: number; col: number }> = [];
-    const centerRow = Math.floor(maxGridSize / 2);
-    const centerCol = Math.floor(maxGridSize / 2);
+/**
+ * Where a tree's box goes so its trunk stands in the middle of the tile. The
+ * boxes are wider than the picture, which sits in the middle of them.
+ */
+function standBox(name: string, width: number, height: number) {
+    const picture = width * TREE_SQUASH;
+    const spare = (width - picture) / 2;
+    const at = standAt(name, picture, height);
+    const [across, down] = at.transformOrigin.split(' ').map(parseFloat);
+    return {
+        left: at.left - spare,
+        top: at.top,
+        transformOrigin: `${((spare + (across / 100) * picture) / width) * 100}% ${down}%`,
+    };
+}
+const DEAD_TREE_PLACE = standBox('deadTree', SCALED_DEAD_TREE_WIDTH, SCALED_DEAD_TREE_HEIGHT);
 
-    for (let row = 0; row < maxGridSize; row++) {
-        for (let col = 0; col < maxGridSize; col++) {
-            // Skip initial cross of 5 recovered tiles
-            const isCenter = row === centerRow && col === centerCol;
-            const isCardinal = (row === centerRow - 1 && col === centerCol) ||
-                               (row === centerRow + 1 && col === centerCol) ||
-                               (row === centerRow && col === centerCol - 1) ||
-                               (row === centerRow && col === centerCol + 1);
-            if (isCenter || isCardinal) continue;
-
-            // Deterministic ~15% chance
-            const seed = row * 17 + col * 31;
-            if ((seed % 100) < 15) {
-                positions.push({ row, col });
-            }
-        }
-    }
-    return positions;
-};
-
-// All possible dead tree positions (computed once)
-const ALL_DEAD_TREE_POSITIONS = generateDeadTreePositions(21); // MAX_GRID_SIZE from hook
-
-// Rotates local grid coordinates to simulate camera orbiting the garden.
-// This changes which tiles appear in front/back - the actual isometric camera rotation.
-// rotation: 0=default, 1=90°CW, 2=180°, 3=270°CW
-const rotateLocal = (localRow: number, localCol: number, rotation: number, maxLocal: number): [number, number] => {
-    switch (((rotation % 4) + 4) % 4) {
-        case 1: return [localCol, maxLocal - localRow];
-        case 2: return [maxLocal - localRow, maxLocal - localCol];
-        case 3: return [maxLocal - localCol, localRow];
-        default: return [localRow, localCol];
-    }
-};
 
 // Tile asset mapping
 const TILE_ASSETS: Record<TileState, any> = {
@@ -701,35 +706,27 @@ function getPlantedTreeSprite(
     planted: PlantedTree,
     xp: number,
     tileState: TileState,
-    daysSinceLastXP: number,
 ) {
-    const { index: stageIndex } = getPlantedTreeStageWithIndex(xp, planted.plantedAtXP);
-    let effectiveStageIndex = stageIndex;
-    if (tileState !== 'recovered') {
-        if (tileState === 'dead') {
-            const effectiveDays = Math.max(0, daysSinceLastXP - 1);
-            effectiveStageIndex = stageIndex - Math.floor(effectiveDays);
-        } else {
-            effectiveStageIndex = stageIndex - 1;
-        }
-    }
+    let { index: effectiveStageIndex } = getPlantedTreeStageWithIndex(xp, planted.plantedAtXP);
 
     const isDead = effectiveStageIndex < 0;
     if (!isDead && effectiveStageIndex >= TREE_STAGES.length) {
         effectiveStageIndex = TREE_STAGES.length - 1;
     }
 
-    let ptWidth: number, ptHeight: number, ptAsset: any;
+    let ptWidth: number, ptHeight: number, ptAsset: any, ptName: string;
     if (isDead) {
         ptWidth = SCALED_DEAD_TREE_WIDTH * 0.9;
         ptHeight = SCALED_DEAD_TREE_HEIGHT * 0.9;
         ptAsset = ASSETS.deadTree;
+        ptName = 'deadTree';
     } else {
         const effectiveStage = TREE_STAGES[effectiveStageIndex];
         const ptScale = effectiveStage.scale * 0.9;
         ptWidth = TREE_WIDTH * ptScale;
         ptHeight = TREE_HEIGHT * ptScale * TREE_SQUASH;
         ptAsset = ASSETS[effectiveStage.asset as keyof typeof ASSETS];
+        ptName = effectiveStage.asset;
     }
 
     const catalogItem = planted.type !== 'Basic' ? TREE_CATALOG.find(t => t.id === planted.type) : null;
@@ -738,6 +735,7 @@ function getPlantedTreeSprite(
     const customAssetKey = stageName ? catalogItem?.sprites?.[stageName as keyof NonNullable<typeof catalogItem>['sprites']] : undefined;
     if (customAssetKey && customAssetKey in ASSETS) {
         ptAsset = ASSETS[customAssetKey as keyof typeof ASSETS];
+        ptName = customAssetKey;
     }
     // Apply per-tree scale override if defined for this stage
     if (!isDead && stageName && catalogItem?.scaleOverrides) {
@@ -747,51 +745,39 @@ function getPlantedTreeSprite(
             ptHeight = TREE_HEIGHT * overrideScale * TREE_SQUASH;
         }
     }
+    // A tree goes with its ground. The faded pictures share the healthy one's
+    // size, trunk and foot, so only the picture changes.
+    if (!isDead && tileState !== 'recovered') ptAsset = FADED_TREES[ptName]?.[tileState === 'dead' ? 1 : 0] ?? ptAsset;
     const tintStyle = (!isDead && !customAssetKey && catalogItem?.tint) ? { tintColor: catalogItem.tint } : {};
-    const offsetX = (!isDead && stageName && catalogItem?.offsetX)
-        ? (catalogItem.offsetX[stageName as keyof NonNullable<typeof catalogItem>['offsetX']] ?? 0)
-        : 0;
-    const offsetY = (!isDead && stageName && catalogItem?.offsetY)
-        ? (catalogItem.offsetY[stageName as keyof NonNullable<typeof catalogItem>['offsetY']] ?? 0)
-        : 0;
-
-    return { effectiveStageIndex, isDead, ptWidth, ptHeight, ptAsset, tintStyle, offsetX, offsetY };
+    return { effectiveStageIndex, isDead, ptWidth, ptHeight, ptAsset, tintStyle, place: standBox(ptName, ptWidth, ptHeight) };
 }
 
 // ─── AnimatedPlantedTree ───────────────────────────────────────────────────────
 // Renders a single planted tree with level-up FX on stage advance.
-// tileCenterX/Y is the center of the tile in screen space.
+// It is drawn around (0, 0), the middle of its tile: see Upright.
 const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
-    tileCenterX,
-    tileCenterY,
-    zIndexBase,
+    swaySeed,
     planted,
     xp,
     tileState,
-    daysSinceLastXP,
     editMode,
-    selected = false,
     swayDriver = null,
     dataReady = true,
 }: {
-    tileCenterX: number;
-    tileCenterY: number;
-    zIndexBase: number;
+    /** Any number of its own, so neighbours don't sway in step. */
+    swaySeed: number;
     planted: PlantedTree;
     xp: number;
     tileState: TileState;
-    daysSinceLastXP: number;
     editMode: boolean;
-    /** Highlighted for removal in edit mode. */
-    selected?: boolean;
     /** Shared 0->1 sway clock for the whole garden; null disables sway. */
     swayDriver?: Animated.Value | null;
     /** Stored XP/garden data has landed; see the celebration guard below. */
     dataReady?: boolean;
 }) {
     // Resolve sprite / size / tint (with withering penalty) via shared helper.
-    const { effectiveStageIndex, ptWidth, ptHeight, ptAsset, tintStyle, offsetX, offsetY } =
-        getPlantedTreeSprite(planted, xp, tileState, daysSinceLastXP);
+    const { effectiveStageIndex, ptWidth, ptHeight, ptAsset, tintStyle, place } =
+        getPlantedTreeSprite(planted, xp, tileState);
 
     // Which tree is standing here. These two fields survive a move intact
     // (movePlantedTree relocates the object, it doesn't rebuild it) and never
@@ -799,7 +785,9 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
     const treeIdentity = `${planted.type}:${planted.plantedAtXP}`;
 
     // Detect stage advances and fire level-up FX + scale bounce
-    const prevStageIndexRef = useRef(effectiveStageIndex);
+    // Goes up when the tree grows, and when a prayer brings it back a step.
+    const vigour = effectiveStageIndex * 3 + (tileState === 'recovered' ? 2 : tileState === 'recovering' ? 1 : 0);
+    const prevVigourRef = useRef(vigour);
     const prevIdentityRef = useRef(treeIdentity);
     const [fxTrigger, setFxTrigger] = useState(0);
     const treeSizeAnim = useRef(new Animated.Value(1)).current;
@@ -815,8 +803,8 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
     // trade is that every tree now shares one period and differs only by phase,
     // which is the same trade the tiles already make and reads the same.
     const swayPhase = useMemo(
-        () => (Math.abs(Math.round(tileCenterX * 7 + tileCenterY * 13)) % 1000) / 1000,
-        [tileCenterX, tileCenterY],
+        () => (Math.abs(Math.round(swaySeed)) % 1000) / 1000,
+        [swaySeed],
     );
     const swayRotate = useMemo(() => {
         if (!swayDriver) return '0rad';
@@ -866,41 +854,25 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
         // still let the whole garden celebrate.
         const wasReady = wasDataReadyRef.current;
         wasDataReadyRef.current = dataReady;
-        if (wasReady && sameTree && effectiveStageIndex > prevStageIndexRef.current) {
+        if (wasReady && sameTree && vigour > prevVigourRef.current) {
             setFxTrigger(n => n + 1);
+            // Last of the three, after the prayer and the ground. One groan for
+            // however many trees grew together.
+            playSound('treeGrows', 1000);
             Animated.sequence([
                 Animated.spring(treeSizeAnim, { toValue: 1.25, tension: 120, friction: 4, useNativeDriver: false }),
                 Animated.spring(treeSizeAnim, { toValue: 1, tension: 80, friction: 8, useNativeDriver: false }),
             ]).start();
         }
-        prevStageIndexRef.current = effectiveStageIndex;
+        prevVigourRef.current = vigour;
         prevIdentityRef.current = treeIdentity;
-    }, [effectiveStageIndex, treeIdentity, dataReady]);
+    }, [vigour, treeIdentity, dataReady]);
 
-    const posX = tileCenterX - ptWidth / 2 + offsetX;
-    const posY = tileCenterY - ptHeight * 0.75 + offsetY;
+    const posX = place.left;
+    const posY = place.top;
 
     return (
         <>
-            {/* Selection highlight: the tile beneath the tree lights up, rather
-                than a badge stuck on the canopy. Sits below the tree's zIndex so
-                the tree is never obscured by its own highlight. */}
-            {selected && (
-                <Image
-                    source={TILE_ASSETS.recovered}
-                    style={{
-                        position: 'absolute',
-                        left: tileCenterX - SCALED_WIDTH / 2,
-                        top: tileCenterY - SCALED_HEIGHT / 2,
-                        width: SCALED_WIDTH,
-                        height: SCALED_HEIGHT,
-                        tintColor: '#fbbf24',
-                        opacity: 0.6,
-                        zIndex: zIndexBase,
-                    }}
-                    resizeMode="contain"
-                />
-            )}
             {/* Outer view: sway rotation on native driver (smooth, no JS overhead) */}
             <Animated.View
                 pointerEvents="none"
@@ -910,8 +882,7 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
                     top: posY,
                     width: ptWidth,
                     height: ptHeight,
-                    zIndex: zIndexBase + 1,
-                    transformOrigin: 'center bottom',
+                    transformOrigin: place.transformOrigin,
                     transform: [
                         { rotate: swayRotate },
                         { rotate: jiggleAnim.interpolate({ inputRange: [-1, 1], outputRange: ['-0.022rad', '0.022rad'] }) },
@@ -925,7 +896,7 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
                     style={{
                         width: ptWidth,
                         height: ptHeight,
-                        transformOrigin: 'center bottom',
+                        transformOrigin: place.transformOrigin,
                         transform: [{ scale: treeSizeAnim }],
                     }}
                 >
@@ -937,10 +908,10 @@ const AnimatedPlantedTree = React.memo(function AnimatedPlantedTree({
                 </Animated.View>
             </Animated.View>
             <LevelUpFX
-                centerX={tileCenterX}
-                centerY={tileCenterY}
+                centerX={0}
+                centerY={0}
                 treeHeight={ptHeight}
-                zIndex={zIndexBase}
+                zIndex={0}
                 triggerKey={fxTrigger}
             />
         </>
@@ -1024,46 +995,66 @@ const JustPlantedPulse = React.memo(function JustPlantedPulse({
 // ─── Tile decoration data ─────────────────────────────────────────────────────
 // Deterministic decoration placement per tile - seeded by row+col so positions
 // are stable across re-renders while still looking sparse and random.
-const DEAD_DECORATIONS = [ASSETS.deadGrassTuft, ASSETS.pebbles] as const;
-const RECOVERED_DECORATIONS = [ASSETS.wildflowers, ASSETS.grassBlades, ASSETS.mushrooms, ASSETS.clovers] as const;
+// Bare earth has a stone or a dry tuft here and there. Grass has clumps standing
+// up out of it, so it looks grown rather than painted on.
+const DEAD_DECORATIONS = [ASSETS.deadGrassTuft, ASSETS.pebbles];
+const PLAIN_TUFTS = [ASSETS.tuft1, ASSETS.tuft2, ASSETS.tuft3, ASSETS.tuft4, ASSETS.tuft5];
+const FLOWER_TUFTS = [ASSETS.tuft6, ASSETS.tuft7, ASSETS.tuft8];
+export const TUFT_PICTURES: number[] = [...PLAIN_TUFTS, ...FLOWER_TUFTS];
+const RECOVERED_DECORATIONS = [ASSETS.wildflowers, ASSETS.mushrooms];
 const DECO_SIZE = 16; // display size in px for each decoration sprite
+const TUFT_RATIO = 22 / 38;
 
 function seededUnit(seed: number) {
-    const x = Math.sin(seed * 12.9898) * 43758.5453;
-    return x - Math.floor(x);
+    const v = Math.sin(seed * 12.9898) * 43758.5453;
+    return v - Math.floor(v);
 }
 
-function getTileDecorations(row: number, col: number, state: TileState) {
+interface Decoration { asset: any; x: number; y: number; width: number; height: number; flipX: boolean }
+
+/** What grows on a tile, placed from its middle and listed back to front. */
+function getTileDecorations(row: number, col: number, state: TileState, hasTree: boolean, sparse: boolean): Decoration[] {
     const seed = row * 92821 + col * 68917 + (state === 'dead' ? 11 : 29);
-    const spawnRoll = seededUnit(seed + 1);
-    let count = 0;
+    const roll = seededUnit(seed + 1);
+    const list: Decoration[] = [];
+    const add = (asset: any, x: number, y: number, width: number, height: number, n: number) =>
+        list.push({ asset, x, y, width, height, flipX: seededUnit(seed + n * 97 + 11) > 0.5 });
+    const tuft = (n: number, x: number, y: number, size: number) => {
+        const pool = seededUnit(seed + n * 31 + 5) < 0.24 ? FLOWER_TUFTS : PLAIN_TUFTS;
+        const width = size * (0.86 + seededUnit(seed + n * 53) * 0.3);
+        add(pool[Math.floor(seededUnit(seed + n * 41 + 3) * pool.length)], x, y, width, width * TUFT_RATIO, n);
+    };
 
-    // Sparse placement: many tiles intentionally get no decoration.
-    if (state === 'dead') {
-        if (spawnRoll < 0.40) count = 1;
-        if (spawnRoll < 0.14) count = 2;
-    } else if (state === 'recovered') {
-        if (spawnRoll < 0.45) count = 1;
-        if (spawnRoll < 0.16) count = 2;
+    if (state === 'recovered') {
+        // Beside the trunk, never in front of it.
+        const side = roll > 0.5 ? 1 : -1;
+        if (hasTree) {
+            if (!sparse && seededUnit(seed + 2) < 0.6) tuft(1, side * (25 + roll * 5), 2 + roll * 4, 19);
+        } else {
+            tuft(1, side * (14 + roll * 12), -8 - seededUnit(seed + 6) * 4, 22);
+            if (!sparse) {
+                if (seededUnit(seed + 4) < 0.16) add(RECOVERED_DECORATIONS[Math.floor(seededUnit(seed + 3) * 2)], side * 6, 1, DECO_SIZE, DECO_SIZE, 4);
+                tuft(2, -side * (17 + seededUnit(seed + 7) * 10), 1 + seededUnit(seed + 8) * 5, 24);
+                if (roll < 0.62) tuft(3, side * seededUnit(seed + 9) * 13, 13 + seededUnit(seed + 10) * 4, 23);
+            }
+        }
+    } else if (!hasTree) {
+        if (state === 'recovering') {
+            // The first shoots coming through.
+            if (!sparse && roll < 0.75) tuft(1, (roll - 0.4) * 60, (seededUnit(seed + 6) - 0.4) * 20, 15);
+        } else {
+            // Sparse on purpose: many tiles have nothing at all.
+            const count = roll < 0.14 ? 2 : roll < 0.4 ? 1 : 0;
+            for (let i = 0; i < count; i++) {
+                const n = seed + i * 97;
+                add(
+                    DEAD_DECORATIONS[Math.floor(seededUnit(n + 3) * 2)],
+                    (seededUnit(n + 5) - 0.5) * 0.5 * SCALED_WIDTH, (seededUnit(n + 7) - 0.5) * 0.36 * SCALED_HEIGHT, DECO_SIZE, DECO_SIZE, i,
+                );
+            }
+        }
     }
-    if (count === 0) return [];
-
-    const decorations: Array<{ asset: any; x: number; y: number; flipX: boolean }> = [];
-
-    const pool = state === 'dead' ? DEAD_DECORATIONS : RECOVERED_DECORATIONS;
-
-    for (let i = 0; i < count; i++) {
-        const s = seed + i * 97;
-        const asset = pool[Math.floor(seededUnit(s + 3) * pool.length)];
-        // Position within inner diamond bounds to avoid edge clutter.
-        const fx = seededUnit(s + 5) * 0.9 - 0.45;
-        const fy = seededUnit(s + 7) * 0.6 - 0.3;
-        const x = SCALED_WIDTH * 0.5 + fx * SCALED_WIDTH * 0.55 - DECO_SIZE / 2;
-        const y = SCALED_HEIGHT * 0.5 + fy * SCALED_HEIGHT * 0.55 - DECO_SIZE / 2;
-        const flipX = seededUnit(s + 11) > 0.5;
-        decorations.push({ asset, x, y, flipX });
-    }
-    return decorations;
+    return list.sort((p, q) => p.y - q.y);
 }
 
 // ─── Ember Mote ──────────────────────────────────────────────────────────────
@@ -1159,7 +1150,6 @@ const AnimatedTile = React.memo(function AnimatedTile({
     row,
     col,
     state,
-    hasTree,
     screenX,
     screenY,
     zIndex,
@@ -1169,7 +1159,6 @@ const AnimatedTile = React.memo(function AnimatedTile({
     row: number;
     col: number;
     state: TileState;
-    hasTree: boolean;
     screenX: number;
     screenY: number;
     zIndex: number;
@@ -1266,18 +1255,10 @@ const AnimatedTile = React.memo(function AnimatedTile({
             }}>
                 {/* Previous tile underneath as fallback to prevent black flash */}
                 {prevState !== state && (
-                    <Image
-                        source={TILE_ASSETS[prevState]}
-                        style={{ position: 'absolute', width: SCALED_WIDTH, height: SCALED_HEIGHT }}
-                        resizeMode="contain"
-                    />
+                    <GroundTile ground={prevState} row={row} col={col} width={SCALED_WIDTH} height={SCALED_HEIGHT} />
                 )}
                 {/* Current tile on top */}
-                <Image
-                    source={TILE_ASSETS[state]}
-                    style={{ position: 'absolute', width: SCALED_WIDTH, height: SCALED_HEIGHT }}
-                    resizeMode="contain"
-                />
+                <GroundTile ground={state} row={row} col={col} width={SCALED_WIDTH} height={SCALED_HEIGHT} />
                 {/* Wind shimmer overlay - recovered tiles only, driven by shared animation */}
                 {state === 'recovered' && windShimmer && (
                     <Animated.View pointerEvents="none" style={{
@@ -1287,29 +1268,9 @@ const AnimatedTile = React.memo(function AnimatedTile({
                         opacity: windShimmer.opacity,
                         transform: [{ translateX: windShimmer.translateX }],
                     }}>
-                        <Image
-                            source={TILE_ASSETS.recovered}
-                            style={{ width: SCALED_WIDTH, height: SCALED_HEIGHT, tintColor: '#ffffff' }}
-                            resizeMode="contain"
-                        />
+                        <GroundTile ground="recovered" row={row} col={col} width={SCALED_WIDTH} height={SCALED_HEIGHT} tint="#ffffff" />
                     </Animated.View>
                 )}
-                {/* Tile decorations - small sprites scattered on the tile */}
-                {!hasTree && (state === 'dead' || state === 'recovered') && getTileDecorations(row, col, state).map((deco, i) => (
-                    <Image
-                        key={`deco-${i}`}
-                        source={deco.asset}
-                        style={{
-                            position: 'absolute',
-                            left: deco.x,
-                            top: deco.y,
-                            width: DECO_SIZE,
-                            height: DECO_SIZE,
-                            transform: deco.flipX ? [{ scaleX: -1 }] : [],
-                        }}
-                        resizeMode="contain"
-                    />
-                ))}
             </Animated.View>
         </View>
     );
@@ -1318,14 +1279,12 @@ const AnimatedTile = React.memo(function AnimatedTile({
 // ─── Isometric diamond hit-test ─────────────────────────────────────────────
 // Converts a screen-space tap (relative to grid container) into the correct
 // grid tile (row, col) using diamond (rhombus) hit-testing.
-// Tile positions use rotateLocal, so we apply inverse rotation to map screen
-// tap coordinates back to actual grid coordinates.
+// Taps arrive already turned back, so this never needs to know the angle.
 // Returns null if tapped outside all tiles.
 function screenToTile(
     tapX: number,
     tapY: number,
     gridSize: number,
-    rotation: number,
     startRow: number,
     startCol: number,
 ): { row: number; col: number } | null {
@@ -1333,35 +1292,24 @@ function screenToTile(
     const centerOffsetX = maxLocal * STEP_X;
 
     // Convert tap to isometric coordinates:
-    // screenX = (rCol - rRow) * STEP_X + centerOffsetX
-    // screenY = (rCol + rRow) * STEP_Y
+    // screenX = (col - row) * STEP_X + centerOffsetX
+    // screenY = (col + row) * STEP_Y
     // Tile center is offset by (SCALED_WIDTH/2, SCALED_HEIGHT/2) from top-left
     const relX = tapX - SCALED_WIDTH / 2 - centerOffsetX;
     const relY = tapY - SCALED_HEIGHT / 2;
 
-    // Solve for fractional rotated-local coordinates
-    const a = relX / STEP_X; // rCol - rRow
-    const b = relY / STEP_Y; // rCol + rRow
-    const fRCol = (a + b) / 2;
-    const fRRow = (b - a) / 2;
+    // Solve for the tile, in whole and part tiles
+    const a = relX / STEP_X; // col - row
+    const b = relY / STEP_Y; // col + row
+    const partCol = (a + b) / 2;
+    const partRow = (b - a) / 2;
+    const col = Math.round(partCol);
+    const row = Math.round(partRow);
 
-    // Round to nearest tile
-    const rCol = Math.round(fRCol);
-    const rRow = Math.round(fRRow);
-
-    // Diamond check: fractional distance from tile center must be <= 0.5
-    const fracCol = Math.abs(fRCol - rCol);
-    const fracRow = Math.abs(fRRow - rRow);
-    if (fracCol + fracRow > 0.5) return null;
-
-    // Bounds check
-    if (rRow < 0 || rRow > maxLocal || rCol < 0 || rCol > maxLocal) return null;
-
-    // Un-rotate to get actual grid coordinates
-    const inverseRotation = ((4 - ((rotation % 4) + 4) % 4) % 4);
-    const [localRow, localCol] = rotateLocal(rRow, rCol, inverseRotation, maxLocal);
-
-    return { row: localRow + startRow, col: localCol + startCol };
+    // Counted in tiles, each one is a plain square, so the nearest is the one tapped,
+    // right out to its corners.
+    if (row < 0 || row > maxLocal || col < 0 || col > maxLocal) return null;
+    return { row: row + startRow, col: col + startCol };
 }
 
 // Get planted tree growth stage based on XP earned since planting
@@ -1395,35 +1343,6 @@ const ChoppingAnimation = React.memo(function ChoppingAnimation({
     const rewardTranslateY = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
-        // Set audio mode
-        Audio.setAudioModeAsync({
-            playsInSilentModeIOS: true,
-            shouldDuckAndroid: false,
-            staysActiveInBackground: false,
-        }).catch(() => {});
-
-        let soundObj: Audio.Sound | null = null;
-        let cancelled = false;
-
-        // Preload sound first, then start animation + playback together
-        Audio.Sound.createAsync(WOOD_CHOP_SOUND, { shouldPlay: false, volume: 0.7 })
-            .then(async ({ sound }) => {
-                if (cancelled) { sound.unloadAsync(); return; }
-                soundObj = sound;
-                sound.setOnPlaybackStatusUpdate((status) => {
-                    if (status.isLoaded && status.didJustFinish) {
-                        sound.unloadAsync();
-                    }
-                });
-                // Start sound and animation in the same microtask - no await before startChopAnimation
-                sound.playAsync().catch(() => {});
-                startChopAnimation();
-            })
-            .catch(() => {
-                // If sound fails, still run the animation
-                if (!cancelled) startChopAnimation();
-            });
-
         const startChopAnimation = () => {
 
         // ── Helper: one chop = swing + shake in sync ──
@@ -1516,10 +1435,9 @@ const ChoppingAnimation = React.memo(function ChoppingAnimation({
 
         }; // end startChopAnimation
 
-        return () => {
-            cancelled = true;
-            if (soundObj) soundObj.unloadAsync().catch(() => {});
-        };
+        playSound('chop');
+        startChopAnimation();
+        return () => stopSound('chop');
     }, []);
 
     const rotation = swingAnim.interpolate({
@@ -1623,12 +1541,18 @@ const ChoppingAnimation = React.memo(function ChoppingAnimation({
 interface IsometricGridProps {
     xp: number;
     gridSize: number;
-    rotation: number;
+    /** Keeps whatever stands on the ground upright as the ground turns. */
+    turn: Turn;
+    /** The angle the garden is resting at. */
+    viewAngle: number;
+    /** The angle used for what stands in front of what. Follows a turn in steps. */
+    orderAngle: number;
+    /** The garden getting bigger: the clock it runs on, and whether the new ground is still coming up. */
+    arrival: { clock: Animated.Value; rising: boolean } | null;
     getTileState: (row: number, col: number) => TileState;
     isDeadTreeRemoved: (row: number, col: number) => boolean;
     getPlantedTree: (row: number, col: number) => PlantedTree | null;
     choppingTrees: Set<string>;
-    daysSinceLastXP: number;
     pendingTransitions?: TileTransition[];
     onTilePress?: (row: number, col: number, state: TileState) => void;
     onDeadTreePress?: (row: number, col: number) => void;
@@ -1654,23 +1578,26 @@ interface IsometricGridProps {
     /** See GardenSceneProps.dataReady - gates the per-tree level-up celebration. */
     dataReady?: boolean;
     /** Content-space slice currently on screen; anything outside is not rendered. */
-    visibleBounds?: { minX: number; maxX: number; minY: number; maxY: number };
+    cull?: Cull;
     onCenterTreeLoaded?: () => void;
     // Refs to the outer scroll/zoom handlers so the tree-move gesture can block
     // them while a tree is being dragged.
     panRef?: React.Ref<any>;
     pinchRef?: React.Ref<any>;
+    twistRef?: React.Ref<any>;
 }
 
 function IsometricGrid({
     xp = 0,
     gridSize = 5,
-    rotation = 0,
+    turn,
+    viewAngle,
+    orderAngle,
+    arrival,
     getTileState,
     isDeadTreeRemoved,
     getPlantedTree,
     choppingTrees,
-    daysSinceLastXP,
     pendingTransitions,
     onTilePress,
     onDeadTreePress,
@@ -1687,10 +1614,11 @@ function IsometricGrid({
     isZoomedOut = false,
     paused = false,
     dataReady = true,
-    visibleBounds,
+    cull,
     onCenterTreeLoaded,
     panRef,
     pinchRef,
+    twistRef,
 }: IsometricGridProps) {
     const [currentStage, setCurrentStage] = useState(getTreeStage(xp));
     const glowAnim  = useRef(new Animated.Value(0)).current;
@@ -1725,7 +1653,7 @@ function IsometricGrid({
     const visibleDeadTrees = useMemo(() => {
         const maxCenter = 10; // center of MAX_GRID_SIZE=21
         const half = Math.floor(gridSize / 2);
-        return ALL_DEAD_TREE_POSITIONS.filter(({ row, col }) => {
+        return DEAD_TREE_PLACES.filter(({ row, col }) => {
             // Must be within current visible grid
             if (Math.abs(row - maxCenter) > half || Math.abs(col - maxCenter) > half) return false;
             // Only hide if the tree was explicitly removed by user
@@ -1749,6 +1677,7 @@ function IsometricGrid({
             setPrevStageName(newStage.name);
             setCurrentStage(newStage);
             if (!wasReady) return;   // data landing, not a level-up
+            playSound('treeGrows', 1000);
             onStageChange?.(newStage.name);
 
             // ── Glow and scale bounce ──────────────────────────────────────────
@@ -1793,6 +1722,7 @@ function IsometricGrid({
     const scaledTreeWidth = TREE_WIDTH * treeScale;
     const scaledTreeHeight = TREE_HEIGHT * treeScale * TREE_SQUASH;
     const treeAsset = ASSETS[currentStage.asset as keyof typeof ASSETS];
+    const treePlace = standBox(currentStage.asset, scaledTreeWidth, scaledTreeHeight);
 
     // We render only the visible portion of the MAX_GRID_SIZE=21 coordinate space
     const maxCenter = 10; // Math.floor(21 / 2)
@@ -1805,6 +1735,55 @@ function IsometricGrid({
     // Offset to center the isometric diamond
     const centerOffsetX = (gridSize - 1) * STEP_X;
     const maxLocal = gridSize - 1;
+
+    // Where a tile is drawn on the ground, before the garden is turned.
+    const tileScreenXY = useCallback((row: number, col: number) => {
+        const r = row - startRow;
+        const c = col - startCol;
+        return { x: (c - r) * STEP_X + centerOffsetX, y: (c + r) * STEP_Y, zIndex: r + c };
+    }, [startRow, startCol, centerOffsetX]);
+    /** A tile's middle from the garden's middle, once the garden is turned. */
+    const turnedCenter = useCallback((row: number, col: number, angle: number) => {
+        const r = row - maxCenter;
+        const c = col - maxCenter;
+        return turnPoint({ x: (c - r) * STEP_X, y: (c + r) * STEP_Y }, angle, SQUASH);
+    }, [maxCenter]);
+    /** Nearer the front is drawn later, whichever way the garden faces. */
+    const standingZ = useCallback(
+        (row: number, col: number) => Z_STANDING + Math.round(turnedCenter(row, col, orderAngle).y),
+        [turnedCenter, orderAngle],
+    );
+
+    // ─── The garden getting bigger ───────────────────────────────────────────
+    // GardenArrival draws the new ground coming up. Here, that ring is left out
+    // until it lands, and what grows in the garden springs up after the thump.
+    const rising = !!arrival?.rising;
+    const onNewRing = useCallback(
+        (row: number, col: number) => Math.max(Math.abs(row - maxCenter), Math.abs(col - maxCenter)) === half,
+        [half],
+    );
+    const isNewGround = useCallback((row: number, col: number) => rising && onNewRing(row, col), [rising, onNewRing]);
+    const clock = arrival?.clock;
+    // One set of movements for each distance from the middle, shared by everything there.
+    const springs = useMemo(() => {
+        const made = new Map<string, any>();
+        return (row: number, col: number, small: boolean) => {
+            if (!clock) return undefined;
+            const isNew = onNewRing(row, col);
+            const away = Math.round(Math.hypot(row - maxCenter, col - maxCenter));
+            const key = `${away},${small},${isNew}`;
+            if (!made.has(key)) {
+                if (isNew) {
+                    const size = growIn(clock, away);
+                    made.set(key, [{ scale: size }]);
+                } else {
+                    const { lift, tall } = springUp(clock, away, small, farOut(gridSize));
+                    made.set(key, [{ translateY: lift }, { scaleY: tall }]);
+                }
+            }
+            return made.get(key);
+        };
+    }, [clock, onNewRing, gridSize]);
 
     // ─── Shared wind shimmer - 1 animation loop, 8 phase groups ────────────
     // Instead of 200+ per-tile Animated.loops, one native-driven value drives all tiles.
@@ -1938,13 +1917,8 @@ function IsometricGrid({
     const tapHighlightOpacity = useRef(new Animated.Value(0)).current;
 
     const showTapHighlight = useCallback((row: number, col: number) => {
-        const localRow = row - startRow;
-        const localCol = col - startCol;
-        const [rRow, rCol] = rotateLocal(localRow, localCol, rotation, maxLocal);
-        const screenX = (rCol - rRow) * STEP_X + centerOffsetX;
-        const screenY = (rCol + rRow) * STEP_Y;
-        const state = getTileState(row, col);
-        setTapHighlight({ x: screenX, y: screenY, zIndex: rRow + rCol + 100, tileState: state });
+        const { x, y } = tileScreenXY(row, col);
+        setTapHighlight({ x, y, zIndex: Z_MARKS, tileState: getTileState(row, col) });
         tapHighlightOpacity.setValue(0.65);
         Animated.timing(tapHighlightOpacity, {
             toValue: 0,
@@ -1952,7 +1926,7 @@ function IsometricGrid({
             easing: Easing.out(Easing.cubic),
             useNativeDriver: true,
         }).start(() => setTapHighlight(null));
-    }, [startRow, startCol, rotation, maxLocal, centerOffsetX, tapHighlightOpacity, getTileState]);
+    }, [tileScreenXY, tapHighlightOpacity, getTileState]);
 
     // ─── Grid-level tap handler with isometric diamond hit-testing ────────────
     // `tone` picks the flash colour: 'error' for a rejected drop, 'neutral' for
@@ -1961,19 +1935,9 @@ function IsometricGrid({
     const [errorFlash, setErrorFlash] = useState<{ x: number; y: number; zIndex: number; tone: 'error' | 'neutral' } | null>(null);
     const errorFlashOpacity = useRef(new Animated.Value(0)).current;
 
-    // Screen-space top-left of a tile (grid container coords).
-    const tileScreenXY = useCallback((row: number, col: number) => {
-        const [rRow, rCol] = rotateLocal(row - startRow, col - startCol, rotation, maxLocal);
-        return {
-            x: (rCol - rRow) * STEP_X + centerOffsetX,
-            y: (rCol + rRow) * STEP_Y,
-            zIndex: rRow + rCol,
-        };
-    }, [startRow, startCol, rotation, maxLocal, centerOffsetX]);
-
     const flashError = useCallback((row: number, col: number, tone: 'error' | 'neutral' = 'error') => {
-        const { x, y, zIndex } = tileScreenXY(row, col);
-        setErrorFlash({ x, y, zIndex: zIndex + 200, tone });
+        const { x, y } = tileScreenXY(row, col);
+        setErrorFlash({ x, y, zIndex: Z_MARKS + 2, tone });
         errorFlashOpacity.setValue(tone === 'neutral' ? 0.5 : 0.75);
         Animated.timing(errorFlashOpacity, {
             toValue: 0,
@@ -1992,7 +1956,7 @@ function IsometricGrid({
         // that lands on nothing is far more likely to be a stray finger than
         // an intent to exit. Leaving is the Done button's job.
         if (editMode) {
-            const hit = screenToTile(x, y, gridSize, rotation, startRow, startCol);
+            const hit = screenToTile(x, y, gridSize, startRow, startCol);
             if (!hit) return;
             if (hit.row === maxCenter && hit.col === maxCenter) return; // main tree
             if (!getPlantedTree(hit.row, hit.col)) return;
@@ -2005,28 +1969,28 @@ function IsometricGrid({
         // above the tile). screenToTile maps taps on the trunk to the wrong tile,
         // causing the white flash but no removal. We check the visual sprite bounds
         // first so ANY tap on the tree (trunk, branches, base) triggers the press.
-        for (const dt of visibleDeadTrees) {
+        // Its own tile counts as well: the ground beside the trunk used to fall
+        // through to planting, which put a second tree on top of the dead one.
+        const under = screenToTile(x, y, gridSize, startRow, startCol);
+        const byTile = under && visibleDeadTrees.find((dt) => dt.row === under.row && dt.col === under.col);
+        for (const dt of byTile ? [byTile] : visibleDeadTrees) {
             const dtState = getTileState(dt.row, dt.col);
             if (dtState !== 'recovering' && dtState !== 'recovered') continue;
             if (choppingTrees.has(`${dt.row},${dt.col}`)) continue;
 
-            const dtLocalRow = dt.row - startRow;
-            const dtLocalCol = dt.col - startCol;
-            const [dtRRow, dtRCol] = rotateLocal(dtLocalRow, dtLocalCol, rotation, maxLocal);
-            const dtScreenX = (dtRCol - dtRRow) * STEP_X + centerOffsetX;
-            const dtScreenY = (dtRCol + dtRRow) * STEP_Y;
-            const dtPosX = dtScreenX + (SCALED_WIDTH / 2) - (SCALED_DEAD_TREE_WIDTH / 2);
-            const dtPosY = dtScreenY + (SCALED_HEIGHT / 2) - (SCALED_DEAD_TREE_HEIGHT * 0.75);
+            // How far the tap is from the tree's foot, as it looks on screen.
+            const foot = tileScreenXY(dt.row, dt.col);
+            const off = turnPoint({ x: x - foot.x - SCALED_WIDTH / 2, y: y - foot.y - SCALED_HEIGHT / 2 }, viewAngle, SQUASH);
 
-            if (x >= dtPosX && x <= dtPosX + SCALED_DEAD_TREE_WIDTH &&
-                y >= dtPosY && y <= dtPosY + SCALED_DEAD_TREE_HEIGHT) {
+            if (dt === byTile || (Math.abs(off.x) <= SCALED_DEAD_TREE_WIDTH / 2 &&
+                off.y >= DEAD_TREE_PLACE.top + SCALED_DEAD_TREE_HEIGHT * 0.1 && off.y <= SCALED_HEIGHT / 2)) {
                 // Only one tree can be felled at a time. This used to be a silent
                 // no-op in the parent, which is indistinguishable from having
                 // missed the tree entirely - so say so, here, at the moment the
                 // user is asking the question.
                 if (choppingTrees.size > 0) {
                     flashError(dt.row, dt.col, 'neutral');
-                    playDropError();
+                    playSound('cannot');
                     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
                     onChopBusy?.();
                     return;
@@ -2038,7 +2002,7 @@ function IsometricGrid({
         }
 
         // ── Normal isometric diamond hit test ───────────────────────────────────
-        const hit = screenToTile(x, y, gridSize, rotation, startRow, startCol);
+        const hit = screenToTile(x, y, gridSize, startRow, startCol);
         if (!hit) return;
         const { row, col } = hit;
         const state = getTileState(row, col);
@@ -2064,7 +2028,7 @@ function IsometricGrid({
                 }
             }
         }
-    }, [gridSize, rotation, startRow, startCol, maxLocal, centerOffsetX,
+    }, [gridSize, startRow, startCol, tileScreenXY, viewAngle,
         getTileState, visibleDeadTrees, choppingTrees,
         onDeadTreePress, onTilePress, onPlantPress, onPlantedTreePress, getPlantedTree, xp, showTapHighlight,
         editMode, onToggleTreeSelection, maxCenter, flashError, onChopBusy]);
@@ -2083,6 +2047,7 @@ function IsometricGrid({
     const dragTranslate = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
     const dragWiggle = useRef(new Animated.Value(0)).current;
     const wiggleLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+    const dragFrom = useRef<Point>({ x: 0, y: 0 });
     const settledRef = useRef(true); // guards against onEnd + onFinalize double-firing
 
     const [hoverTile, setHoverTile] = useState<{ row: number; col: number; valid: boolean } | null>(null);
@@ -2119,7 +2084,7 @@ function IsometricGrid({
 
     // Begin a drag: identify the tree under the finger, lift it, fire haptic.
     const beginDrag = useCallback((px: number, py: number) => {
-        const hit = screenToTile(px, py, gridSize, rotation, startRow, startCol);
+        const hit = screenToTile(px, py, gridSize, startRow, startCol);
         if (!hit) return;
         if (hit.row === maxCenter && hit.col === maxCenter) return; // main tree can't move
         const planted = getPlantedTree(hit.row, hit.col);
@@ -2129,6 +2094,7 @@ function IsometricGrid({
         if (stageIdx < 0) return;
 
         const { x, y } = tileScreenXY(hit.row, hit.col);
+        dragFrom.current = { x: px, y: py };
         dragTranslate.setValue({ x: 0, y: 0 });
         lastHoverKeyRef.current = null;
         setHoverTile(null);
@@ -2138,19 +2104,20 @@ function IsometricGrid({
             tileCenterY: y + SCALED_HEIGHT / 2,
         });
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+        playSound('lift');
         startWiggle();
-    }, [gridSize, rotation, startRow, startCol, maxCenter, getPlantedTree, xp, tileScreenXY, startWiggle]);
+    }, [gridSize, startRow, startCol, maxCenter, getPlantedTree, xp, tileScreenXY, startWiggle]);
 
     // Update the hover highlight as the finger crosses tiles.
     const updateDragHover = useCallback((px: number, py: number) => {
         if (!draggingRef.current) return;
-        const hit = screenToTile(px, py, gridSize, rotation, startRow, startCol);
+        const hit = screenToTile(px, py, gridSize, startRow, startCol);
         const key = hit ? `${hit.row},${hit.col}` : null;
         if (key === lastHoverKeyRef.current) return;
         lastHoverKeyRef.current = key;
         if (!hit) { setHoverTile(null); return; }
         setHoverTile({ row: hit.row, col: hit.col, valid: isValidDropTarget(hit.row, hit.col) });
-    }, [gridSize, rotation, startRow, startCol, isValidDropTarget]);
+    }, [gridSize, startRow, startCol, isValidDropTarget]);
 
     // Snap the lifted tree back to its origin, then drop the ghost immediately
     // so the jiggling tile tree reappears. A short timing (not a spring) is used
@@ -2178,7 +2145,7 @@ function IsometricGrid({
         lastHoverKeyRef.current = null;
         if (!d) return;
 
-        const hit = Number.isNaN(px) ? null : screenToTile(px, py, gridSize, rotation, startRow, startCol);
+        const hit = Number.isNaN(px) ? null : screenToTile(px, py, gridSize, startRow, startCol);
 
         // Dropping a tree back on the tile it came from is a cancelled move, not
         // a failed one. It used to fall through to the invalid branch and get the
@@ -2187,6 +2154,7 @@ function IsometricGrid({
         if (hit && hit.row === d.fromRow && hit.col === d.fromCol) {
             flashError(hit.row, hit.col, 'neutral');
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            playSound('place');
             snapBack();
             return;
         }
@@ -2196,21 +2164,22 @@ function IsometricGrid({
             const committed = await onMoveTree?.(d.fromRow, d.fromCol, hit.row, hit.col);
             if (committed) {
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+                playSound('place');
                 setDraggingTree(null);
             } else {
                 // Rejected unexpectedly - snap back rather than leave it stranded.
                 flashError(hit.row, hit.col);
                 Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-                playDropError();
+                playSound('cannot');
                 snapBack();
             }
         } else {
             if (hit) flashError(hit.row, hit.col);
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-            playDropError();
+            playSound('cannot');
             snapBack();
         }
-    }, [gridSize, rotation, startRow, startCol, isValidDropTarget, onMoveTree, flashError, stopWiggle, snapBack]);
+    }, [gridSize, startRow, startCol, isValidDropTarget, onMoveTree, flashError, stopWiggle, snapBack]);
 
     // Clean up any running wiggle loop on unmount.
     useEffect(() => () => { wiggleLoopRef.current?.stop(); }, []);
@@ -2234,7 +2203,8 @@ function IsometricGrid({
             .onStart((e) => { settledRef.current = false; beginDrag(e.x, e.y); })
             .onUpdate((e) => {
                 if (!draggingRef.current) return;
-                dragTranslate.setValue({ x: e.translationX, y: e.translationY });
+                // Not translationX/Y: those ignore the zoom and which way the garden faces.
+                dragTranslate.setValue({ x: e.x - dragFrom.current.x, y: e.y - dragFrom.current.y });
                 updateDragHover(e.x, e.y);
             })
             .onEnd((e) => {
@@ -2249,52 +2219,61 @@ function IsometricGrid({
             })
             .runOnJS(true);
         // Block the outer scroll/zoom handlers while a tree is being dragged.
-        const blockRefs = [panRef, pinchRef].filter(Boolean) as any[];
+        const blockRefs = [panRef, pinchRef, twistRef].filter(Boolean) as any[];
         if (blockRefs.length) g = g.blocksExternalGesture(...blockRefs);
         return g;
-    }, [beginDrag, updateDragHover, endDrag, panRef, pinchRef, editMode]);
+    }, [beginDrag, updateDragHover, endDrag, panRef, pinchRef, twistRef, editMode]);
 
     const composedGesture = useMemo(() => Gesture.Exclusive(moveGesture, tapGesture), [moveGesture, tapGesture]);
 
     // ── "Just planted" spotlight ─────────────────────────────────────────────
     // When the parent reports a freshly planted tile (seq bumps each plant),
     // drop a temporary pulse at that tile so the new tree is easy to find.
-    const [plantPulse, setPlantPulse] = useState<{ x: number; y: number; zIndex: number; seq: number } | null>(null);
+    const [plantPulse, setPlantPulse] = useState<{ row: number; col: number; seq: number } | null>(null);
     useEffect(() => {
         if (!justPlantedTile) return;
-        const { x, y, zIndex } = tileScreenXY(justPlantedTile.row, justPlantedTile.col);
-        setPlantPulse({ x, y, zIndex, seq: justPlantedTile.seq });
+        setPlantPulse(justPlantedTile);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [justPlantedTile?.seq]);
 
     // Memoize the tile elements - only rebuilt when grid state actually changes
     /**
-     * Is this tile's box anywhere near the screen?
+     * Is this tile, or something `up` pixels tall standing on it, near the screen?
      *
-     * Deliberately tolerant: `visibleBounds` already carries a margin, and when
-     * it is absent (no pan data yet) everything renders, so culling can only
-     * ever remove things that are genuinely off-screen.
+     * Deliberately tolerant: the window already carries a margin, and when it is
+     * absent (no pan data yet) everything renders, so culling can only ever
+     * remove things that are genuinely off-screen.
      */
-    const isNearViewport = useCallback((screenX: number, screenY: number, w = SCALED_WIDTH, h = SCALED_HEIGHT) => {
-        if (!visibleBounds) return true;
-        return screenX + w >= visibleBounds.minX
-            && screenX <= visibleBounds.maxX
-            && screenY + h >= visibleBounds.minY
-            && screenY <= visibleBounds.maxY;
-    }, [visibleBounds]);
+    const isNearViewport = useCallback((row: number, col: number, up = 0) => {
+        if (!cull) return true;
+        const at = turnedCenter(row, col, viewAngle);
+        if (cull.kind === 'turning') {
+            return Math.hypot(at.x - cull.at.x, (at.y - cull.at.y) / SQUASH) <= cull.reach;
+        }
+        return at.x + SCALED_WIDTH / 2 >= cull.minX && at.x - SCALED_WIDTH / 2 <= cull.maxX
+            && at.y + SCALED_HEIGHT / 2 >= cull.minY && at.y - up - SCALED_HEIGHT / 2 <= cull.maxY;
+    }, [cull, turnedCenter, viewAngle]);
+
+    /** Stands something on a tile. `lift` breaks ties on the same tile. */
+    const standing = (row: number, col: number, lift: number, key: string, children: React.ReactNode, cover = false) => {
+        const { x, y } = tileScreenXY(row, col);
+        return (
+            <Upright key={key} x={x + SCALED_WIDTH / 2} y={y + SCALED_HEIGHT / 2} z={cover ? Z_COVER : standingZ(row, col) + lift} turn={turn}>
+                <Animated.View pointerEvents="none" style={{ position: 'absolute', width: 0, height: 0, transform: springs(row, col, cover) ?? [] }}>
+                    {children}
+                </Animated.View>
+            </Upright>
+        );
+    };
 
     const tiles = useMemo(() => {
         const result: React.ReactElement[] = [];
         for (let row = startRow; row <= endRow; row++) {
             for (let col = startCol; col <= endCol; col++) {
-                const localRow = row - startRow;
-                const localCol = col - startCol;
-                const [rRow, rCol] = rotateLocal(localRow, localCol, rotation, maxLocal);
-                const screenX = (rCol - rRow) * STEP_X + centerOffsetX;
-                const screenY = (rCol + rRow) * STEP_Y;
-                if (!isNearViewport(screenX, screenY)) continue;
+                // Still rising: GardenArrival draws it until it lands.
+                if (isNewGround(row, col) || !isNearViewport(row, col)) continue;
+                const { x: screenX, y: screenY, zIndex } = tileScreenXY(row, col);
                 const state = getTileState(row, col);
-                const hasTree = treeOccupiedTileSet.has(`${row},${col}`);
 
                 result.push(
                     <AnimatedTile
@@ -2302,10 +2281,9 @@ function IsometricGrid({
                         row={row}
                         col={col}
                         state={state}
-                        hasTree={hasTree}
                         screenX={screenX}
                         screenY={screenY}
-                        zIndex={rRow + rCol}
+                        zIndex={zIndex}
                         animDelay={animDelayMap.get(`${row},${col}`)}
                         windShimmer={isZoomedOut ? undefined : windPhases[(row + col * 2) % 8]}
                     />
@@ -2313,7 +2291,31 @@ function IsometricGrid({
             }
         }
         return result;
-    }, [startRow, endRow, startCol, endCol, rotation, maxLocal, centerOffsetX, getTileState, animDelayMap, treeOccupiedTileSet, isNearViewport, isZoomedOut]);
+    }, [startRow, endRow, startCol, endCol, tileScreenXY, isNewGround, getTileState, animDelayMap, isNearViewport, isZoomedOut]);
+
+    // Clumps of grass, flowers and stones. Always behind the trees: they are too
+    // short to hide one, and it saves sorting them again as the garden turns.
+    const groundCover = useMemo(() => {
+        const result: React.ReactElement[] = [];
+        for (let row = startRow; row <= endRow; row++) {
+            for (let col = startCol; col <= endCol; col++) {
+                if (isNewGround(row, col) || !isNearViewport(row, col, 20)) continue;
+                const hasTree = (row === maxCenter && col === maxCenter) || treeOccupiedTileSet.has(`${row},${col}`);
+                const cover = getTileDecorations(row, col, getTileState(row, col), hasTree, gridSize > 13);
+                if (cover.length === 0) continue;
+                result.push(standing(row, col, 0, `cover-${row}-${col}`, cover.map((d, i) => (
+                    <Image
+                        key={i} source={d.asset} fadeDuration={0} resizeMode="contain"
+                        style={{
+                            position: 'absolute', left: d.x - d.width / 2, top: d.y - d.height * 0.9, width: d.width, height: d.height,
+                            transform: d.flipX ? [{ scaleX: -1 }] : [],
+                        }}
+                    />
+                )), true));
+            }
+        }
+        return result;
+    }, [startRow, endRow, startCol, endCol, tileScreenXY, turn, springs, isNewGround, getTileState, treeOccupiedTileSet, isNearViewport, gridSize]);
 
     // Memoize ambient tile effects - embers on dead, dew sparkles on recovered
     const tileEffects = useMemo(() => {
@@ -2322,47 +2324,32 @@ function IsometricGrid({
         for (let row = startRow; row <= endRow; row++) {
             for (let col = startCol; col <= endCol; col++) {
                 const state = getTileState(row, col);
-                const localRow = row - startRow;
-                const localCol = col - startCol;
-                const [rRow, rCol] = rotateLocal(localRow, localCol, rotation, maxLocal);
-                const screenX = (rCol - rRow) * STEP_X + centerOffsetX;
-                const screenY = (rCol + rRow) * STEP_Y;
-                const tileCX = screenX + SCALED_WIDTH / 2;
-                const tileCY = screenY + SCALED_HEIGHT / 2;
-                const zIdx = rRow + rCol;
                 const seed = row * 17 + col * 31;
                 const hasTree = treeOccupiedTileSet.has(`${row},${col}`);
 
                 if (hasTree) continue;
-                if (!isNearViewport(screenX, screenY)) continue;
+                if (isNewGround(row, col) || !isNearViewport(row, col)) continue;
 
                 if (state === 'dead') {
                     // Sparse embers on dead tiles.
                     if (seed % 100 < 16) {
-                        effects.push(
-                            <EmberMote key={`ember-${row}-${col}`} cx={tileCX} cy={tileCY} zIndex={zIdx} seed={seed} />
-                        );
+                        effects.push(standing(row, col, 2, `ember-${row}-${col}`, (
+                            <EmberMote cx={0} cy={0} zIndex={0} seed={seed} />
+                        )));
                     }
                 }
             }
         }
         return effects;
-    }, [isZoomedOut, startRow, endRow, startCol, endCol, rotation, maxLocal, centerOffsetX, getTileState, treeOccupiedTileSet, isNearViewport]);
+    }, [isZoomedOut, startRow, endRow, startCol, endCol, tileScreenXY, standingZ, turn, springs, isNewGround, getTileState, treeOccupiedTileSet, isNearViewport]);
 
     // Memoize dead tree elements
     const deadTreeElements = useMemo(() => {
         return visibleDeadTrees.map(({ row, col }) => {
-            const localRow = row - startRow;
-            const localCol = col - startCol;
-            const [rRow, rCol] = rotateLocal(localRow, localCol, rotation, maxLocal);
-            const deadTreeX = (rCol - rRow) * STEP_X + centerOffsetX;
-            const deadTreeY = (rCol + rRow) * STEP_Y;
-            const zIdx = rRow + rCol;
-            const posX = deadTreeX + (SCALED_WIDTH / 2) - (SCALED_DEAD_TREE_WIDTH / 2);
-            const posY = deadTreeY + (SCALED_HEIGHT / 2) - (SCALED_DEAD_TREE_HEIGHT * 0.75);
-
-            // Dead sprites are much taller than a tile, so test their real box.
-            if (!isNearViewport(posX, posY, SCALED_DEAD_TREE_WIDTH, SCALED_DEAD_TREE_HEIGHT)) return null;
+            // Dead trees are much taller than a tile, so allow for their height.
+            if (isNewGround(row, col) || !isNearViewport(row, col, SCALED_DEAD_TREE_HEIGHT)) return null;
+            const { left: posX, top: posY } = DEAD_TREE_PLACE;
+            const stand = (tree: React.ReactNode) => standing(row, col, 1, `dead-tree-${row}-${col}`, tree);
 
             const tileState = getTileState(row, col);
             const isTappable = (tileState === 'recovering' || tileState === 'recovered') && onDeadTreePress;
@@ -2370,9 +2357,8 @@ function IsometricGrid({
 
             if (isTappable) {
                 if (isBeingChopped) {
-                    return (
+                    return stand((
                         <View
-                            key={`dead-tree-${row}-${col}`}
                             pointerEvents="none"
                             style={{
                                 position: 'absolute',
@@ -2380,19 +2366,17 @@ function IsometricGrid({
                                 top: posY,
                                 width: SCALED_DEAD_TREE_WIDTH,
                                 height: SCALED_DEAD_TREE_HEIGHT,
-                                zIndex: zIdx + 1,
                             }}
                         >
                             <ChoppingAnimation
                                 onComplete={() => onChoppingComplete?.(row, col)}
                             />
                         </View>
-                    );
+                    ));
                 }
 
-                return (
+                return stand((
                     <View
-                        key={`dead-tree-${row}-${col}`}
                         pointerEvents="none"
                         style={{
                             position: 'absolute',
@@ -2400,7 +2384,6 @@ function IsometricGrid({
                             top: posY,
                             width: SCALED_DEAD_TREE_WIDTH,
                             height: SCALED_DEAD_TREE_HEIGHT,
-                            zIndex: zIdx + 1,
                         }}
                     >
                         {/* The axe badge IS the "you can chop this" affordance,
@@ -2441,12 +2424,11 @@ function IsometricGrid({
                             resizeMode="contain"
                         />
                     </View>
-                );
+                ));
             }
 
-            return (
+            return stand((
                 <View
-                    key={`dead-tree-${row}-${col}`}
                     pointerEvents="none"
                     style={{
                         position: 'absolute',
@@ -2454,7 +2436,6 @@ function IsometricGrid({
                         top: posY,
                         width: SCALED_DEAD_TREE_WIDTH,
                         height: SCALED_DEAD_TREE_HEIGHT,
-                        zIndex: zIdx + 1,
                     }}
                 >
                     <Image
@@ -2463,9 +2444,9 @@ function IsometricGrid({
                         resizeMode="contain"
                     />
                 </View>
-            );
+            ));
         });
-    }, [visibleDeadTrees, gridSize, rotation, getTileState, choppingTrees, onDeadTreePress, onChoppingComplete, isNearViewport]);
+    }, [visibleDeadTrees, tileScreenXY, standingZ, turn, springs, isNewGround, axeDim, getTileState, choppingTrees, onDeadTreePress, onChoppingComplete, isNearViewport]);
 
     // Memoize planted tree elements - each renders as an AnimatedPlantedTree component
     // which owns its own stage-tracking state and level-up FX. The tile currently
@@ -2481,64 +2462,58 @@ function IsometricGrid({
                 if (!planted) continue;
 
                 const tileState = getTileState(row, col);
-                const localRow = row - startRow;
-                const localCol = col - startCol;
-                const [rRow, rCol] = rotateLocal(localRow, localCol, rotation, maxLocal);
-                const tileX = (rCol - rRow) * STEP_X + centerOffsetX;
-                const tileY = (rCol + rRow) * STEP_Y;
-                const tileCenterX = tileX + SCALED_WIDTH / 2;
-                const tileCenterY = tileY + SCALED_HEIGHT / 2;
-
                 // Trees rise well above their tile, so allow for the sprite.
-                if (!isNearViewport(tileX, tileY - TREE_HEIGHT * 0.16 * TREE_SQUASH, SCALED_WIDTH, SCALED_HEIGHT + TREE_HEIGHT * 0.16 * TREE_SQUASH)) continue;
+                if (!isNearViewport(row, col, TREE_HEIGHT * 0.16 * TREE_SQUASH)) continue;
 
-                elements.push(
+                const { x, y } = tileScreenXY(row, col);
+                elements.push(standing(row, col, 1, `planted-${row}-${col}`, (
                     <AnimatedPlantedTree
-                        key={`planted-${row}-${col}`}
-                        tileCenterX={tileCenterX}
-                        tileCenterY={tileCenterY}
-                        zIndexBase={rRow + rCol}
+                        swaySeed={(x + SCALED_WIDTH / 2) * 7 + (y + SCALED_HEIGHT / 2) * 13}
                         planted={planted}
                         xp={xp}
                         tileState={tileState}
-                        daysSinceLastXP={daysSinceLastXP}
                         editMode={editMode}
-                        selected={!!selectedTrees?.has(`${row},${col}`)}
                         swayDriver={isZoomedOut ? null : treeSway}
                         dataReady={dataReady}
                     />
-                );
+                )));
             }
         }
         return elements;
-    }, [gridSize, rotation, xp, getPlantedTree, getTileState, daysSinceLastXP, draggingKey, editMode, selectedTrees, isNearViewport, isZoomedOut, treeSway, dataReady]);
-
-    // Center tile position for main tree
-    const centerLocalRow = maxCenter - startRow;
-    const centerLocalCol = maxCenter - startCol;
-    const [rCenterRow, rCenterCol] = rotateLocal(centerLocalRow, centerLocalCol, rotation, maxLocal);
-    const centerTileX = (rCenterCol - rCenterRow) * STEP_X + centerOffsetX;
-    const centerTileY = (rCenterCol + rCenterRow) * STEP_Y;
+    }, [startRow, endRow, startCol, endCol, tileScreenXY, standingZ, turn, springs, xp, getPlantedTree, getTileState, draggingKey, editMode, isNearViewport, isZoomedOut, treeSway, dataReady]);
 
     // Container sized to fit the isometric diamond
     const containerWidth = (gridSize - 1) * STEP_X * 2 + SCALED_WIDTH;
     const containerHeight = (gridSize - 1) * STEP_Y * 2 + SCALED_HEIGHT;
 
-    // Center point of the center tile in screen space - anchor for level-up FX
-    const fxCenterX = centerTileX + SCALED_WIDTH / 2;
-    const fxCenterY = centerTileY + SCALED_HEIGHT / 2;
-
     // Touch-blocking is handled externally via pointerEvents on the wrapper.
     return (
         <GestureDetector gesture={composedGesture}>
-            <View
-                style={{
-                    position: 'relative',
-                    width: containerWidth,
-                    height: containerHeight,
-                }}
-            >
+            <Animated.View style={{ position: 'relative', width: containerWidth, height: containerHeight }}>
+            {/* Earth under the tiles: their corners don't quite meet, and sky showed through. */}
+            <View pointerEvents="none" style={{ position: 'absolute', left: rising ? SCALED_WIDTH : 0, top: rising ? SCALED_HEIGHT : 0 }}>
+                <Underlay width={containerWidth - (rising ? 2 * SCALED_WIDTH : 0)} size={gridSize - (rising ? 2 : 0)} />
+            </View>
             {tiles}
+            {groundCover}
+
+            {/* Trees chosen for removal: the tile beneath lights up, so the tree
+                is never covered by its own highlight. */}
+            {editMode && selectedTrees && Array.from(selectedTrees, (key) => {
+                const [row, col] = key.split(',').map(Number);
+                const { x, y } = tileScreenXY(row, col);
+                return (
+                    <Image
+                        key={`selected-${key}`}
+                        source={TILE_ASSETS.recovered}
+                        style={{
+                            position: 'absolute', left: x, top: y, width: SCALED_WIDTH, height: SCALED_HEIGHT,
+                            tintColor: '#fbbf24', opacity: 0.6, zIndex: Z_SELECTED,
+                        }}
+                        resizeMode="contain"
+                    />
+                );
+            })}
 
             {/* Ambient tile effects - embers & dew sparkles */}
             {tileEffects}
@@ -2572,27 +2547,25 @@ function IsometricGrid({
             {plantedTreeElements}
 
             {/* Temporary spotlight on a freshly planted tree */}
-            {plantPulse && (
+            {plantPulse && standing(plantPulse.row, plantPulse.col, -1, 'pulse', (
                 <JustPlantedPulse
                     key={plantPulse.seq}
-                    x={plantPulse.x}
-                    y={plantPulse.y}
-                    zIndex={plantPulse.zIndex}
+                    x={-SCALED_WIDTH / 2}
+                    y={-SCALED_HEIGHT / 2}
+                    zIndex={0}
                     onDone={() => setPlantPulse(p => (p && p.seq === plantPulse.seq ? null : p))}
                 />
-            )}
+            ))}
 
             {/* Main tree on center tile - changes based on XP */}
+            {standing(maxCenter, maxCenter, 1, 'main', (<>
             <Animated.View
                 pointerEvents="none"
                 style={{
                     position: 'absolute',
-                    left: centerTileX + (SCALED_WIDTH / 2) - (scaledTreeWidth / 2),
-                    top: centerTileY + (SCALED_HEIGHT / 2) - (scaledTreeHeight * 0.75),
+                    ...treePlace,
                     width: scaledTreeWidth,
                     height: scaledTreeHeight,
-                    zIndex: rCenterRow + rCenterCol + 1,
-                    transformOrigin: 'center bottom',
                     transform: [
                         { scale: scaleAnim },
                         { rotate: centerSwayAnim.interpolate({ inputRange: [-1, 1], outputRange: ['-0.03rad', '0.03rad'] }) },
@@ -2631,17 +2604,18 @@ function IsometricGrid({
 
             {/* ── Level-up FX for center tree ──────────────────────────────── */}
             <LevelUpFX
-                centerX={fxCenterX}
-                centerY={fxCenterY}
+                centerX={0}
+                centerY={0}
                 treeHeight={scaledTreeHeight}
-                zIndex={rCenterRow + rCenterCol}
+                zIndex={0}
                 triggerKey={centerFxTrigger}
             />
+            </>))}
 
             {/* ── Hold-to-move overlays ─────────────────────────────────────── */}
             {/* Hover highlight on the tile under the finger while dragging */}
             {draggingTree && hoverTile && (() => {
-                const { x, y, zIndex } = tileScreenXY(hoverTile.row, hoverTile.col);
+                const { x, y } = tileScreenXY(hoverTile.row, hoverTile.col);
                 return (
                     <View
                         pointerEvents="none"
@@ -2651,7 +2625,7 @@ function IsometricGrid({
                             top: y,
                             width: SCALED_WIDTH,
                             height: SCALED_HEIGHT,
-                            zIndex: zIndex + 150,
+                            zIndex: Z_MARKS + 1,
                             opacity: hoverTile.valid ? 0.6 : 0.25,
                         }}
                     >
@@ -2694,41 +2668,46 @@ function IsometricGrid({
 
             {/* Lifted "ghost" of the tree being dragged - follows the finger */}
             {draggingTree && (() => {
-                const sprite = getPlantedTreeSprite(draggingTree.planted, xp, 'recovered', daysSinceLastXP);
-                const posX = draggingTree.tileCenterX - sprite.ptWidth / 2 + sprite.offsetX;
-                const posY = draggingTree.tileCenterY - sprite.ptHeight * 0.75 + sprite.offsetY;
+                const sprite = getPlantedTreeSprite(draggingTree.planted, xp, 'recovered');
                 return (
                     <Animated.View
                         pointerEvents="none"
                         style={{
                             position: 'absolute',
-                            left: posX,
-                            top: posY,
-                            width: sprite.ptWidth,
-                            height: sprite.ptHeight,
-                            zIndex: 100000,
-                            transformOrigin: 'center bottom',
-                            shadowColor: '#000000',
-                            shadowOffset: { width: 0, height: 6 },
-                            shadowOpacity: 0.35,
-                            shadowRadius: 8,
-                            transform: [
-                                { translateX: dragTranslate.x },
-                                { translateY: dragTranslate.y },
-                                { scale: 1.15 },
-                                { rotate: dragWiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-3deg', '3deg'] }) },
-                            ],
+                            left: draggingTree.tileCenterX,
+                            top: draggingTree.tileCenterY,
+                            zIndex: Z_MARKS + 3,
+                            transform: [{ translateX: dragTranslate.x }, { translateY: dragTranslate.y }],
                         }}
                     >
-                        <Image
-                            source={sprite.ptAsset}
-                            style={{ width: sprite.ptWidth, height: sprite.ptHeight, ...sprite.tintStyle }}
-                            resizeMode="contain"
-                        />
+                        <Upright x={0} y={0} turn={turn}>
+                            <Animated.View
+                                style={{
+                                    position: 'absolute',
+                                    ...sprite.place,
+                                    width: sprite.ptWidth,
+                                    height: sprite.ptHeight,
+                                    shadowColor: '#000000',
+                                    shadowOffset: { width: 0, height: 6 },
+                                    shadowOpacity: 0.35,
+                                    shadowRadius: 8,
+                                    transform: [
+                                        { scale: 1.15 },
+                                        { rotate: dragWiggle.interpolate({ inputRange: [-1, 1], outputRange: ['-3deg', '3deg'] }) },
+                                    ],
+                                }}
+                            >
+                                <Image
+                                    source={sprite.ptAsset}
+                                    style={{ width: sprite.ptWidth, height: sprite.ptHeight, ...sprite.tintStyle }}
+                                    resizeMode="contain"
+                                />
+                            </Animated.View>
+                        </Upright>
                     </Animated.View>
                 );
             })()}
-            </View>
+            </Animated.View>
         </GestureDetector>
     );
 }
@@ -2742,7 +2721,6 @@ interface GardenSceneProps {
     isDeadTreeRemoved: (row: number, col: number) => boolean;
     getPlantedTree: (row: number, col: number) => PlantedTree | null;
     choppingTrees: Set<string>;
-    daysSinceLastXP?: number;
     pendingTransitions?: TileTransition[];
     onTilePress?: (row: number, col: number, state: TileState) => void;
     onDeadTreePress?: (row: number, col: number) => void;
@@ -2756,6 +2734,8 @@ interface GardenSceneProps {
     selectedTrees?: Set<string>;
     onToggleTreeSelection?: (row: number, col: number) => void;
     justPlantedTile?: { row: number; col: number; seq: number } | null;
+    /** Goes up each time the garden gets bigger. */
+    grew?: number;
     onChoppingComplete?: (row: number, col: number) => void;
     frozen?: boolean;
     /**
@@ -2788,7 +2768,6 @@ export const GardenScene = React.memo(function GardenScene({
     isDeadTreeRemoved,
     getPlantedTree,
     choppingTrees,
-    daysSinceLastXP = 0,
     pendingTransitions,
     onTilePress,
     onDeadTreePress,
@@ -2800,6 +2779,7 @@ export const GardenScene = React.memo(function GardenScene({
     selectedTrees,
     onToggleTreeSelection,
     justPlantedTile,
+    grew = 0,
     onChoppingComplete,
     frozen = false,
     hideImmediately = false,
@@ -2839,6 +2819,7 @@ export const GardenScene = React.memo(function GardenScene({
             // against a clamp bound.
             if (momentumRef.current) { momentumRef.current.stop(); momentumRef.current = null; }
             clearMomentumClamps();
+            settleTurnNow();
             baseX.stopAnimation(v => { lastBaseX.current = v; baseX.setValue(v); });
             baseY.stopAnimation(v => { lastBaseY.current = v; baseY.setValue(v); });
             dragX.setValue(0);
@@ -2863,6 +2844,14 @@ export const GardenScene = React.memo(function GardenScene({
             if (frozenTimerRef.current) clearTimeout(frozenTimerRef.current);
         };
     }, [frozen, hideImmediately]);
+    // ── Which way the garden faces ────────────────────────────────────────
+    // Both change only when a turn ends, except orderAngle, which follows along
+    // in steps so nearer trees keep standing in front of farther ones.
+    const [viewAngle, setViewAngle] = useState(0);
+    const [orderAngle, setOrderAngle] = useState(0);
+    /** While turning: the middle of the screen, in the garden's measurements. */
+    const [turningAt, setTurningAt] = useState<Point | null>(null);
+
     // ── Particle count based on grown/flourishing trees ───────────────────
     // Compute screen positions of mature trees for tree-anchored pollen motes.
     // Also count mature trees for falling leaves (ambient, not tree-anchored).
@@ -2873,8 +2862,12 @@ export const GardenScene = React.memo(function GardenScene({
         const maxCenter = 10;
         const startRow = maxCenter - half;
         const startCol = maxCenter - half;
-        const maxLocal = gridSize - 1;
-        const centerOffsetX = maxLocal * STEP_X;
+        const middle = { x: (gridSize * SCALED_WIDTH) / 2, y: (gridSize * SCALED_HEIGHT) / 2 };
+        /** A tile so many rows and columns from the middle, with the garden turned. */
+        const placeOf = (r: number, c: number) => {
+            const p = turnPoint({ x: (c - r) * STEP_X, y: (c + r) * STEP_Y }, viewAngle, SQUASH);
+            return { x: middle.x + p.x, y: middle.y + p.y };
+        };
 
         for (let row = 0; row < gridSize; row++) {
             for (let col = 0; col < gridSize; col++) {
@@ -2885,12 +2878,7 @@ export const GardenScene = React.memo(function GardenScene({
                 if (stage.name === 'grown' || stage.name === 'flourishing') {
                     grownCount++;
                     // Compute screen position in the grid's coordinate space
-                    const [rRow, rCol] = rotateLocal(row, col, 0, maxLocal);
-                    const tileX = (rCol - rRow) * STEP_X + centerOffsetX;
-                    const tileY = (rCol + rRow) * STEP_Y;
-                    const tileCX = tileX + SCALED_WIDTH / 2;
-                    const tileCY = tileY + SCALED_HEIGHT / 2;
-                    positions.push({ x: tileCX, y: tileCY, isFlourishing: stage.name === 'flourishing' });
+                    positions.push({ ...placeOf(row - half, col - half), isFlourishing: stage.name === 'flourishing' });
                 }
             }
         }
@@ -2899,18 +2887,14 @@ export const GardenScene = React.memo(function GardenScene({
         const centerStage = getTreeStage(xp);
         if (centerStage.name === 'grown' || centerStage.name === 'flourishing') {
             grownCount++;
-            const cHalf = Math.floor(gridSize / 2);
-            const [rRow, rCol] = rotateLocal(cHalf, cHalf, 0, maxLocal);
-            const tileX = (rCol - rRow) * STEP_X + centerOffsetX;
-            const tileY = (rCol + rRow) * STEP_Y;
-            positions.push({ x: tileX + SCALED_WIDTH / 2, y: tileY + SCALED_HEIGHT / 2, isFlourishing: centerStage.name === 'flourishing' });
+            positions.push({ ...placeOf(0, 0), isFlourishing: centerStage.name === 'flourishing' });
         }
 
         return {
             treePositions: positions,
             leafCount: Math.min(LEAF_COUNT, Math.round(grownCount * 0.75)),
         };
-    }, [gridSize, xp, getPlantedTree]);
+    }, [gridSize, xp, getPlantedTree, viewAngle]);
 
     // ── Gesture translation: fully on UI thread via Reanimated ──────────────
     // ── Gesture translation: offset (committed) + drag (live) ─────────────
@@ -2925,6 +2909,40 @@ export const GardenScene = React.memo(function GardenScene({
     const baseScaleAnim  = useRef(new Animated.Value(1)).current;
     const pinchScaleAnim = useRef(new Animated.Value(1)).current;
     const displayScale   = useRef(Animated.multiply(baseScaleAnim, pinchScaleAnim)).current;
+
+    // The turn so far, and the fingers' twist on top of it.
+    const spinBase  = useRef(new Animated.Value(0)).current;
+    const spinTwist = useRef(new Animated.Value(0)).current;
+    // The middle of the screen, which the garden turns about.
+    const pivotX = useRef(new Animated.Value(0)).current;
+    const pivotY = useRef(new Animated.Value(0)).current;
+    // Eases the garden back when a turn would leave it past the edge.
+    const nudgeX = useRef(new Animated.Value(0)).current;
+    const nudgeY = useRef(new Animated.Value(0)).current;
+    const { groundTransform, uprightTransform, sidesTransform, facing } = useMemo(() => {
+        const live = spinTwist.interpolate({
+            inputRange: [-ANGLES, -DEAD_ZONE, DEAD_ZONE, ANGLES],
+            outputRange: [turnFor(-ANGLES), 0, 0, turnFor(ANGLES)],
+        });
+        return {
+            groundTransform: [
+                { translateX: pivotX }, { translateY: pivotY },
+                ...groundTurn(asAngle(live, 1)),
+                { translateX: Animated.multiply(pivotX, -1) }, { translateY: Animated.multiply(pivotY, -1) },
+                ...groundTurn(asAngle(spinBase, 1)),
+            ] as any,
+            uprightTransform: groundTurn(asAngle(Animated.add(spinBase, live) as any, -1)) as Turn,
+            // The sides turn themselves, so they are only carried along: the same
+            // move as the ground's middle, with the turn taken out again.
+            sidesTransform: [
+                { translateX: pivotX }, { translateY: pivotY },
+                ...groundTurn(asAngle(live, 1)),
+                { translateX: Animated.multiply(pivotX, -1) }, { translateY: Animated.multiply(pivotY, -1) },
+                ...groundTurn(asAngle(live, -1)),
+            ] as any,
+            facing: Animated.add(spinBase, live) as any,
+        };
+    }, [spinBase, spinTwist, pivotX, pivotY]);
 
     const lastBaseX   = useRef(0);
     const lastBaseY   = useRef(0);
@@ -2953,6 +2971,10 @@ export const GardenScene = React.memo(function GardenScene({
     // which keeps culling off the per-frame path.
     const [panSnapshot, setPanSnapshot] = useState({ x: 0, y: 0 });
     const lastCulledPan = useRef({ x: 0, y: 0 });
+    /** Where the garden is right now, flings and drags included. */
+    const panNow = useRef({ x: 0, y: 0 });
+    const panning = useRef(false);
+    const pinchNow = useRef(1);
     // Whether the window we last rendered already contained the whole garden.
     const committedCoversAll = useRef(false);
     useEffect(() => {
@@ -2963,7 +2985,7 @@ export const GardenScene = React.memo(function GardenScene({
         const margin = SCALED_WIDTH * 2;
 
         // Does the cull window at this offset already contain the entire garden?
-        // Mirrors visibleBounds exactly - if it drifts from that, culling and
+        // Mirrors `cull` exactly - if it drifts from that, culling and
         // this check disagree and tiles pop.
         const coversAll = (x: number, y: number) =>
             cw / 2 + (-SCREEN_W / 2 - x) / s - margin <= 0 &&
@@ -2975,6 +2997,7 @@ export const GardenScene = React.memo(function GardenScene({
         committedCoversAll.current = coversAll(lastCulledPan.current.x, lastCulledPan.current.y);
 
         const onChange = (axis: 'x' | 'y') => ({ value }: { value: number }) => {
+            panNow.current[axis] = value;
             const last = lastCulledPan.current;
             const next = axis === 'x' ? { x: value, y: last.y } : { x: last.x, y: value };
             if (Math.abs(next.x - last.x) < threshold && Math.abs(next.y - last.y) < threshold) return;
@@ -2997,6 +3020,7 @@ export const GardenScene = React.memo(function GardenScene({
     }, [panX, panY, gridSize, viewScale]);
 
     const pinchRef = useRef(null);
+    const twistRef = useRef(null);
     const panRef   = useRef(null);
 
     // Dev-only double-tap-anywhere fallback (see onDoubleTap doc comment).
@@ -3019,39 +3043,40 @@ export const GardenScene = React.memo(function GardenScene({
 
     const onPinchGestureEvent = Animated.event(
         [{ nativeEvent: { scale: pinchScaleAnim } }],
-        { useNativeDriver: true },
+        { useNativeDriver: true, listener: (e: any) => { pinchNow.current = e.nativeEvent.scale; } },
     );
 
     // ── Content-aware pan / zoom bounds ──────────────────────────────────────
     // The garden diamond's bounding box at scale 1. It's centred in the viewport
     // at pan (0,0), so bounds are symmetric around centre.
     /**
-     * The slice of content-space currently on screen, in the same coordinates
-     * the tile loops compute (0..contentW, 0..contentH).
+     * The slice of the garden currently on screen, measured from its middle.
      *
      * The wrapper is centre-aligned, then translated by the pan and scaled about
      * its centre, so a point `d` from the content centre lands at
      * `viewportCentre + pan + d * scale`. Solving for the visible range of `d`
-     * and shifting back into content coordinates gives the bounds below.
+     * and that gives the bounds below.
      *
      * The margin keeps a ring of off-screen tiles mounted so a fling doesn't
      * outrun the half-tile cull threshold and expose a blank edge.
      */
-    const visibleBounds = useMemo(() => {
-        const cw = gridSize * SCALED_WIDTH;
-        const ch = gridSize * SCALED_HEIGHT;
-        const s = Math.max(viewScale, 0.01);
+    const cull = useMemo<Cull>(() => {
+        const zoom = Math.max(viewScale, 0.01);
         // Two tiles of slack against a cull threshold of half a tile - enough
         // that a fling can never outrun the window, without mounting a whole
         // extra screen's worth of tiles nobody sees.
         const margin = SCALED_WIDTH * 2;
+        if (turningAt) {
+            return { kind: 'turning', at: turningAt, reach: Math.hypot(SCREEN_W / 2, SCREEN_H / 2 / SQUASH) / zoom + margin };
+        }
         return {
-            minX: cw / 2 + (-SCREEN_W / 2 - panSnapshot.x) / s - margin,
-            maxX: cw / 2 + (SCREEN_W / 2 - panSnapshot.x) / s + margin,
-            minY: ch / 2 + (-SCREEN_H / 2 - panSnapshot.y) / s - margin,
-            maxY: ch / 2 + (SCREEN_H / 2 - panSnapshot.y) / s + margin,
+            kind: 'window',
+            minX: (-SCREEN_W / 2 - panSnapshot.x) / zoom - margin,
+            maxX: (SCREEN_W / 2 - panSnapshot.x) / zoom + margin,
+            minY: (-SCREEN_H / 2 - panSnapshot.y) / zoom - margin,
+            maxY: (SCREEN_H / 2 - panSnapshot.y) / zoom + margin,
         };
-    }, [gridSize, viewScale, panSnapshot]);
+    }, [viewScale, panSnapshot, turningAt]);
 
     const contentW = gridSize * SCALED_WIDTH;
     const contentH = gridSize * SCALED_HEIGHT;
@@ -3094,6 +3119,7 @@ export const GardenScene = React.memo(function GardenScene({
             baseScale.current = clamped;
             baseScaleAnim.setValue(clamped);
             pinchScaleAnim.setValue(1);
+            pinchNow.current = 1;
             setViewScale(clamped); // re-render the clamp with the new bounds
             const nowZoomedOut = clamped <= MIN_SCALE * 1.05;
             setIsZoomedOut(prev => prev === nowZoomedOut ? prev : nowZoomedOut);
@@ -3115,8 +3141,185 @@ export const GardenScene = React.memo(function GardenScene({
         momentumClampIds.current = {};
     };
 
+    // ── Turning with two fingers ─────────────────────────────────────────────
+    const angleNow = useRef(0);      // the resting angle
+    const orderNow = useRef(0);      // the angle the drawing order was made for
+    const pivot = useRef<Point>({ x: 0, y: 0 });
+    const turning = useRef(false);   // past the dead zone, so something is moving
+    const settling = useRef<number | null>(null); // the turn it is easing to
+
+    const onTwistGestureEvent = Animated.event(
+        [{ nativeEvent: { rotation: spinTwist } }],
+        {
+            useNativeDriver: true,
+            listener: (e: any) => {
+                const turn = turnFor(e.nativeEvent.rotation);
+                if (turn === 0 && !turning.current) return;
+                if (!turning.current) {
+                    turning.current = true;
+                    setTurningAt(pivot.current);
+                }
+                // Re-sorting redraws the trees, so do it in steps, not every frame.
+                const angle = angleNow.current + turn;
+                if (Math.abs(angle - orderNow.current) > (isZoomedOut ? 0.36 : 0.24)) {
+                    orderNow.current = angle;
+                    setOrderAngle(angle);
+                }
+            },
+        },
+    );
+
+    /** Makes a finished turn the garden's resting position. Nothing moves on screen. */
+    const keepTurn = (turn: number) => {
+        settling.current = null;
+        turning.current = false;
+        const zoom = baseScale.current * pinchNow.current;
+        const move = panAfterTurn(pivot.current, turn, zoom, SQUASH);
+        const from = panning.current ? { x: lastBaseX.current, y: lastBaseY.current } : panNow.current;
+        const to = { x: from.x + move.x, y: from.y + move.y };
+        const inside = clampToRest(to.x, to.y, zoom);
+        if (momentumRef.current) { momentumRef.current.stop(); momentumRef.current = null; }
+        clearMomentumClamps();
+        const angle = normalAngle(angleNow.current + turn);
+        angleNow.current = angle;
+        orderNow.current = angle;
+        lastBaseX.current = inside.x;
+        lastBaseY.current = inside.y;
+        // The listener catches up a moment later. A drag still going corrects this itself.
+        panNow.current = { ...inside };
+        baseX.setValue(inside.x);
+        baseY.setValue(inside.y);
+        spinBase.setValue(angle);
+        spinTwist.setValue(0);
+        if (Math.hypot(to.x - inside.x, to.y - inside.y) > 0.5) {
+            nudgeX.setValue(to.x - inside.x);
+            nudgeY.setValue(to.y - inside.y);
+            Animated.parallel([nudgeX, nudgeY].map((v) =>
+                Animated.timing(v, { toValue: 0, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true }))).start();
+        }
+        setViewAngle(angle);
+        setOrderAngle(angle);
+        setTurningAt(null);
+    };
+    /** Finishes any turn still easing into place, for whatever comes next. */
+    const settleTurnNow = () => {
+        if (settling.current !== null) {
+            const turn = settling.current;
+            settling.current = null;
+            spinTwist.stopAnimation();
+            keepTurn(turn);
+        } else if (turning.current) {
+            // Covered part way through a turn: go back to where it was.
+            keepTurn(0);
+        }
+    };
+
+    const onTwistStateChange = (event: any) => {
+        const { state, rotation, velocity } = event.nativeEvent;
+        if (state === State.ACTIVE) {
+            settleTurnNow();
+            if (momentumRef.current) { momentumRef.current.stop(); momentumRef.current = null; }
+            clearMomentumClamps();
+            // Set inside the dead zone, where moving the pivot shows nothing.
+            const zoom = baseScale.current * pinchNow.current;
+            const at = clampToRest(panNow.current.x, panNow.current.y, baseScale.current);
+            pivot.current = { x: -at.x / zoom, y: -at.y / zoom };
+            pivotX.setValue(pivot.current.x);
+            pivotY.setValue(pivot.current.y);
+        }
+        if (event.nativeEvent.oldState === State.ACTIVE) {
+            const turn = turnFor(rotation);
+            if (turn === 0) {
+                // Only a pinch with slightly crooked fingers, or turned and turned back.
+                if (turning.current) keepTurn(0); else spinTwist.setValue(0);
+                return;
+            }
+            // A quick flick carries on a little, like a plate on a table.
+            const on = spinOn(turn, velocity);
+            const rest = restingAngle(angleNow.current + on) - angleNow.current;
+            const far = Math.abs(rest - turn);
+            if (far < 0.002) { keepTurn(rest); return; }
+            settling.current = rest;
+            if (far > 0.17) {
+                orderNow.current = angleNow.current + (turn + rest) / 2;
+                setOrderAngle(orderNow.current);
+            }
+            Animated.timing(spinTwist, {
+                toValue: twistFor(rest), duration: 200 + Math.min(320, far * 480), easing: Easing.out(Easing.cubic), useNativeDriver: true,
+            }).start(({ finished }) => {
+                if (!finished || settling.current === null) return;
+                Haptics.selectionAsync().catch(() => {});
+                keepTurn(rest);
+            });
+        }
+    };
+
+    // ── The garden getting bigger ────────────────────────────────────────────
+    // Worked out while drawing, not after, so the new ground never shows early.
+    const reduceMotion = useReduceMotion();
+    const [landed, setLanded] = useState(grew);
+    const [over, setOver] = useState(grew);
+    const rising = grew !== landed && !reduceMotion;
+    const playing = grew !== over && !reduceMotion;
+    const clock = useRef(new Animated.Value(0)).current;
+    const shaking = useMemo(() => arrivalShake(clock, farOut(gridSize)), [clock, gridSize]);
+    const arrival = useMemo(() => (playing ? { clock, rising } : null), [playing, rising, clock]);
+    useEffect(() => {
+        if (grew === over) return;
+        if (reduceMotion) { setLanded(grew); setOver(grew); return; }
+        clock.setValue(0);
+        const anim = Animated.timing(clock, { toValue: 1, duration: ARRIVAL_MS, easing: Easing.linear, useNativeDriver: true });
+        anim.start();
+        const { Light, Medium, Heavy } = Haptics.ImpactFeedbackStyle;
+        // Building with the rumble, then one hard knock as it lands.
+        const feel = [[90, Light], [250, Light], [400, Medium], [540, Medium], [670, Medium], [790, Heavy], [900, Heavy], [1010, Heavy], [THUMP_MS, Heavy], [THUMP_MS + 70, Heavy], [THUMP_MS + 240, Light]] as const;
+        const timers = feel.map(([ms, style]) => setTimeout(() => { Haptics.impactAsync(style).catch(() => {}); }, ms));
+        timers.push(setTimeout(() => setLanded(grew), SETTLED_MS), setTimeout(() => setOver(grew), ARRIVAL_MS + 60));
+        return () => { timers.forEach(clearTimeout); anim.stop(); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [grew, reduceMotion]);
+    const middle = 10; // the middle of the largest garden, as in IsometricGrid
+    // Leaves are shaken from these when it lands. Fixed at the start of each one.
+    const leafy = useMemo(() => {
+        if (!playing) return [];
+        const spots: Point[] = [{ x: 0, y: 0 }];
+        const reach = Math.floor(gridSize / 2);
+        for (let r = -reach; r <= reach; r++) {
+            for (let c = -reach; c <= reach; c++) {
+                if (getPlantedTree(middle + r, middle + c)) spots.push(turnPoint({ x: (c - r) * STEP_X, y: (c + r) * STEP_Y }, angleNow.current, SQUASH));
+            }
+        }
+        return spots;
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [playing, grew]);
+    const arrivalProps = {
+        clock, size: gridSize, middle, angle: viewAngle, width: SCALED_WIDTH, height: SCALED_HEIGHT, ground: getTileState, trees: leafy, k: farOut(gridSize), blocks: rising,
+    };
+
+    // ── Making room ──────────────────────────────────────────────────────────
+    // When the garden gets bigger, step back until the whole of it can be seen,
+    // or the new ground would come up beyond the edge of the screen.
+    const seenGrew = useRef(grew);
+    useEffect(() => {
+        if (seenGrew.current === grew) return;
+        seenGrew.current = grew;
+        settleTurnNow();
+        const to = Math.min(baseScale.current, Math.max(MIN_SCALE * 1.06, fitScale * 0.97));
+        baseScale.current = to;
+        lastBaseX.current = 0;
+        lastBaseY.current = 0;
+        const ease = { duration: 460, easing: Easing.out(Easing.cubic), useNativeDriver: true };
+        Animated.parallel([
+            Animated.timing(baseScaleAnim, { toValue: to, ...ease }),
+            Animated.timing(baseX, { toValue: 0, ...ease }),
+            Animated.timing(baseY, { toValue: 0, ...ease }),
+        ]).start(() => setViewScale(baseScale.current));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [grew]);
+
     const onPanStateChange = (event: any) => {
         const { state, velocityX, velocityY, translationX, translationY } = event.nativeEvent;
+        if (state === State.ACTIVE) panning.current = true;
 
         if (state === State.BEGAN) {
             // Halt any in-flight momentum or rubber-band spring and sync refs.
@@ -3133,6 +3336,7 @@ export const GardenScene = React.memo(function GardenScene({
             // to the same bounds, so the garden never visually left view during
             // the drag - committing the clamp here just keeps the logical offset
             // in sync (no jump).
+            panning.current = false;
             const s = baseScale.current;
             const clamped = clampToRest(lastBaseX.current + translationX, lastBaseY.current + translationY, s);
             baseX.setValue(clamped.x);
@@ -3143,7 +3347,9 @@ export const GardenScene = React.memo(function GardenScene({
             lastBaseY.current = clamped.y;
 
             const speed = Math.sqrt(velocityX ** 2 + velocityY ** 2);
-            if (state === State.END && speed > 80) {
+            // Letting go of a turn should not also throw the garden.
+            const turned = turning.current || settling.current !== null;
+            if (state === State.END && speed > 80 && !turned) {
                 // Fling with a hard wall: pin the offset to the edge on contact so
                 // the logical base can't drift far past the (already clamped) view.
                 momentumClampIds.current.x = baseX.addListener(({ value }) => {
@@ -3198,6 +3404,9 @@ export const GardenScene = React.memo(function GardenScene({
         extrapolate: 'clamp',
     });
 
+    const shownPanX = Animated.add(clampedPanX, nudgeX);
+    const shownPanY = Animated.add(clampedPanY, nudgeY);
+
     // Remove any lingering momentum-clamp listeners on unmount.
     useEffect(() => () => {
         if (momentumClampIds.current.x) baseX.removeListener(momentumClampIds.current.x);
@@ -3210,7 +3419,10 @@ export const GardenScene = React.memo(function GardenScene({
             {/* ── Sky ambience - behind gesture layer ──────────────────────── */}
             <View style={[StyleSheet.absoluteFill, { zIndex: 0 }]} pointerEvents="none">
                 <StarField />
-                <CloudDrift isDay={isDay} />
+                {/* The clouds belong to the garden: over a page they are just pale pills. */}
+                <View collapsable={false} style={[StyleSheet.absoluteFill, { opacity: hideImmediately ? 0 : 1 }]}>
+                    <CloudDrift isDay={isDay} />
+                </View>
             </View>
 
             {/* Everything that must vanish on the frame a tab page appears. */}
@@ -3218,7 +3430,7 @@ export const GardenScene = React.memo(function GardenScene({
             <GestureDetector gesture={doubleTapGesture}>
             <PanGestureHandler
                 ref={panRef}
-                simultaneousHandlers={[pinchRef]}
+                simultaneousHandlers={[pinchRef, twistRef]}
                 onGestureEvent={onPanGestureEvent}
                 onHandlerStateChange={onPanStateChange}
                 minPointers={1}
@@ -3233,26 +3445,44 @@ export const GardenScene = React.memo(function GardenScene({
                     closed - while other tabs, with their own handlers, were
                     fine. Detaching touch while covered means a gesture can
                     never be left half-finished. */}
-                <Animated.View style={styles.canvasContainer} pointerEvents={frozen ? 'none' : 'auto'}>
+                <Animated.View style={styles.canvasContainer} pointerEvents={frozen || rising ? 'none' : 'auto'}>
                     <PinchGestureHandler
                         ref={pinchRef}
-                        simultaneousHandlers={[panRef]}
+                        simultaneousHandlers={[panRef, twistRef]}
                         onGestureEvent={onPinchGestureEvent}
                         onHandlerStateChange={onPinchStateChange}
                     >
                         <Animated.View style={styles.canvasContainer}>
-                            <Animated.View style={[styles.scaleWrapper, { transform: [{ translateX: clampedPanX }, { translateY: clampedPanY }, { scale: displayScale }] }]}>
+                    <RotationGestureHandler
+                        ref={twistRef}
+                        simultaneousHandlers={[panRef, pinchRef]}
+                        onGestureEvent={onTwistGestureEvent}
+                        onHandlerStateChange={onTwistStateChange}
+                    >
+                        <Animated.View style={styles.canvasContainer}>
+                            <Animated.View style={[styles.scaleWrapper, { transform: [{ translateX: shownPanX }, { translateY: shownPanY }, { scale: displayScale }] }]}>
                                 {/* gardenOpacity is an Animated.Value - changes via native driver, no React re-render */}
                                 <Animated.View style={{ opacity: gardenOpacity }} pointerEvents="box-none">
+                                <Animated.View style={{ transform: playing ? shaking : [] }} pointerEvents="box-none">
+                                {playing && <GardenArrival {...arrivalProps} layer="behind" />}
+                                <Animated.View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: '50%', width: 0, height: 0, transform: sidesTransform }}>
+                                    <GroundSides
+                                        size={gridSize - (rising ? 2 : 0)} side={SCALED_WIDTH / Math.SQRT2} angle={facing} ground={getTileState}
+                                        origin={[middle - Math.floor(gridSize / 2) + (rising ? 1 : 0), middle - Math.floor(gridSize / 2) + (rising ? 1 : 0)]}
+                                    />
+                                </Animated.View>
+                                <Animated.View style={{ transform: groundTransform }} pointerEvents="box-none">
                                 <MemoIsometricGrid
                                     xp={xp}
                                     gridSize={gridSize}
-                                    rotation={0}
+                                    turn={uprightTransform}
+                                    viewAngle={viewAngle}
+                                    orderAngle={orderAngle}
+                                    arrival={arrival}
                                     getTileState={getTileState}
                                     isDeadTreeRemoved={isDeadTreeRemoved}
                                     getPlantedTree={getPlantedTree}
                                     choppingTrees={choppingTrees}
-                                    daysSinceLastXP={daysSinceLastXP}
                                     pendingTransitions={pendingTransitions}
                                     onTilePress={onTilePress}
                                     onDeadTreePress={onDeadTreePress}
@@ -3268,11 +3498,15 @@ export const GardenScene = React.memo(function GardenScene({
                                     isZoomedOut={isZoomedOut}
                                     paused={frozen}
                                     dataReady={dataReady}
-                                    visibleBounds={visibleBounds}
+                                    cull={cull}
                                     onCenterTreeLoaded={handleCenterTreeLoaded}
                                     panRef={panRef}
                                     pinchRef={pinchRef}
+                                    twistRef={twistRef}
                                 />
+                                </Animated.View>
+                                {playing && <GardenArrival {...arrivalProps} layer="before" />}
+                                </Animated.View>
                                 {/* Pollen motes - deliberately NOT gated on `frozen`. They sit
                                     inside the gardenOpacity layer, so freezing already hides
                                     them; unmounting as well tore down and rebuilt every
@@ -3281,12 +3515,14 @@ export const GardenScene = React.memo(function GardenScene({
                                     MAX_MOTES (12) native-driven views - a rounding error next
                                     to the tile shimmer, which is why that one still unmounts. */}
                                 {!isZoomedOut && treePositions.length > 0 && (
-                                    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                                    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: turningAt ? 0 : 1 }]}>
                                         <FloatingParticles treePositions={treePositions} />
                                     </View>
                                 )}
                                 </Animated.View>
                             </Animated.View>
+                        </Animated.View>
+                    </RotationGestureHandler>
                         </Animated.View>
                     </PinchGestureHandler>
                 </Animated.View>
@@ -3300,7 +3536,7 @@ export const GardenScene = React.memo(function GardenScene({
             {!isZoomedOut && leafCount > 0 && (
             <Animated.View
                 pointerEvents="none"
-                style={[StyleSheet.absoluteFill, { zIndex: 199, opacity: gardenOpacity, transform: [{ translateX: clampedPanX }, { translateY: clampedPanY }, { scale: displayScale }] }]}
+                style={[StyleSheet.absoluteFill, { zIndex: 199, opacity: gardenOpacity, transform: [{ translateX: shownPanX }, { translateY: shownPanY }, { scale: displayScale }] }]}
             >
                 <FallingLeaves count={leafCount} />
             </Animated.View>

@@ -23,8 +23,8 @@ interface PaywallModalProps {
 
 const TRIGGER_MESSAGES: Record<string, { title: string; subtitle: string }> = {
   garden_limit: {
-    title: 'Garden Full!',
-    subtitle: 'Your garden is full. Premium lets it keep growing.',
+    title: 'More room to grow',
+    subtitle: 'Your garden is full. Premium lets it spread.',
   },
   premium_tree: {
     title: 'Premium Tree',

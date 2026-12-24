@@ -637,6 +637,50 @@ export function deadlineWarnings(
     return out;
 }
 
+/**
+ * The second reminder for the prayers someone said they find hardest, on every
+ * day of the window. Unlike the warnings above, these don't depend on the app
+ * being opened that day: a second reminder for Fajr is no use if it is only
+ * booked once Fajr's owner is already awake.
+ *
+ * It comes `minutesBefore` the prayer's time ends. Isha's time runs until dawn,
+ * so its second reminder comes an hour after it begins instead.
+ */
+export function secondReminders(
+    window: ComputedDay[] | null | undefined,
+    prayers: readonly PrayerName[],
+    completed: ReadonlySet<string>,
+    completedDay: string | null,
+    now: Date,
+    minutesBefore: number,
+    notBefore: Date | null = null,
+): { prayer: PrayerName; dayKey: string; at: Date }[] {
+    const from = Math.max(now.getTime(), notBefore?.getTime() ?? 0);
+    const out: { prayer: PrayerName; dayKey: string; at: Date }[] = [];
+    for (const day of window ?? []) {
+        const i = day.instants;
+        const ends: Partial<Record<PrayerName, Date>> = { Fajr: i.Sunrise, Dhuhr: i.Asr, Asr: i.Maghrib, Maghrib: i.Isha };
+        for (const prayer of prayers) {
+            if (day.dayKey === completedDay && completed.has(prayer)) continue;
+            const end = ends[prayer];
+            const at = prayer === 'Isha' ? i.Isha.getTime() + 60 * 60_000 : (end?.getTime() ?? NaN) - minutesBefore * 60_000;
+            // Never before the prayer itself has begun.
+            if (!Number.isFinite(at) || at <= from || at <= i[prayer].getTime()) continue;
+            out.push({ prayer, dayKey: day.dayKey, at: new Date(at) });
+        }
+    }
+    return out;
+}
+
+/**
+ * How many days of alerts to book. iOS keeps at most 64 pending notifications
+ * and drops the rest, and each second reminder takes a slot on every day, so
+ * the window is shorter for those who have them: 10 x 5, 8 x 6 or 7 x 7.
+ */
+export function scheduleDays(secondReminderCount: number): number {
+    return secondReminderCount <= 0 ? PRAYER_SCHEDULE_DAYS : secondReminderCount === 1 ? 8 : 7;
+}
+
 // ─── A chosen city against the phone's own clock ──────────────────────────────
 //
 // Prayers unlock by the chosen city's clock. Someone in London who picked Cairo
