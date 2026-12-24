@@ -1,9 +1,10 @@
 # Release 1.0.1
 
-**Where it stands (2026-12-24):** build 31 finished today and was uploaded to Apple for
-TestFlight. It holds everything so far, including the remade onboarding. Not yet
-submitted to the App Store. The new home page is live on growpray.com. The app changes and the other website pages are on this computer, on the branch
-`fix/prayer-record-reliability`, but have not been committed yet.
+**Where it stands (2026-12-24):** build 32 was started this evening and goes to TestFlight
+by itself when it finishes. It holds everything in build 31 plus the garden decaying and
+coming back. Not yet submitted to the App Store. The app and website files are committed
+and pushed to GitHub on the branch `fix/prayer-record-reliability`. The new home page is
+live on growpray.com; the other website changes go live with the release.
 
 It must be a new build, not an over-the-air update, because the rating prompt
 needs a new native module.
