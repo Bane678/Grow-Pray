@@ -8,6 +8,9 @@ and the numbers feed back into the next batch.
  write (Claude + skill) → render (script) → you review + post → log numbers → lessons → next batch
 ```
 
+**Start with [GROWTH-PLAN.md](GROWTH-PLAN.md):** the funnel, the daily loop, what goes viral and the dates to Ramadan.
+This file is the how-to for making and posting.
+
 Ideas taken from the reels this was built from (2026-11-30):
 - **Faceless carousels and slideshows, posted daily, on a repeatable format**
   (@ryan.bartkiewicz). The app's own garden screenshots are the content.
@@ -17,13 +20,16 @@ Ideas taken from the reels this was built from (2026-11-30):
   the app's verified data files.
 - **Teach Claude principles, not a template** (@aiwithremy). That's
   `.claude/skills/growpray-content/SKILL.md`.
-- **Post a lot of test reels, keep what works** (@getripping). Use
-  Instagram's Trial Reels for that, for free.
+- **Post a lot of test reels, keep what works** (@getripping). Instagram's
+  Trial Reels do this for free, once the account has 200 followers.
 
 ## Files
 
 | path | what |
 |---|---|
+| `marketing/GROWTH-PLAN.md` | the strategy; wins over every other file |
+| `.claude/skills/growpray-daily/SKILL.md` | the daily loop: ask Claude to "run the daily loop" |
+| `marketing/engine/` | accounts to watch, hook bank, content map, and `loop.py` (research, next, score) |
 | `.claude/skills/growpray-content/SKILL.md` | how Claude writes a batch (principles, formats, rules, facts) |
 | `scripts/content_render.py` | batch JSON → PNG slides + MP4 + caption |
 | `marketing/batches/*.json` | one file per batch (committed) |
@@ -35,7 +41,7 @@ Ideas taken from the reels this was built from (2026-11-30):
 
 1. **Make the accounts.** A TikTok and an Instagram account just for Grow Pray
    (e.g. `@growpray`). Switch Instagram to a Professional account (Creator or
-   Business) so you get insights and Trial Reels. Put the profile picture as the
+   Business) so you get insights. Put the profile picture as the
    app icon, and in the bio: what it is in one line, plus the link.
 2. **Use a link you can measure.** In App Store Connect → Analytics, use the
    campaign link generator (under the sources / campaigns section) to make one
@@ -60,18 +66,18 @@ Ideas taken from the reels this was built from (2026-11-30):
    - **TikTok:** upload the `story_NN.png` files as a **photo post**
      (slideshow). Pick a sound in TikTok. Paste `caption.txt`.
    - **Instagram:** upload `feed_NN.png` as a **carousel**, and also post
-     `reel.mp4` as a Reel. For new formats, post the Reel as a **Trial Reel**:
-     it's shown to non-followers first, and you can share it to your
-     followers later if it does well.
+     `reel.mp4` as a Reel. Once you have 200 followers, post new
+     formats as a **Trial Reel**: it's shown to non-followers first, and you
+     can share it to your followers later if it does well.
    - **YouTube Shorts:** upload `reel.mp4`.
    - Schedule ahead if you like: Meta Business Suite (Instagram, free) and
      TikTok Studio on desktop both schedule posts natively.
-   - **Sound:** every reel comes with sound design baked in: a hit on the
-     hook, whooshes on cuts, pops as words land, a soft wind bed, the app's
-     coin and chime, all normalised to the loudness the platforms play at.
+   - **Sound:** every reel comes with sound design baked in: a soft thump
+     on the hook, whooshes on cuts, light taps as words land, a wind bed, the
+     app's own coin and growing sounds, all normalised to the loudness the platforms play at.
      None of it is music, so there's nothing to license and nothing for
      people who avoid music to object to. You can also add a platform sound
-     on top (a Qur'an recitation or vocal nasheed from the app's library at
+     on top (a Qur'an recitation or voice-only nasheed from the app's library at
      low volume works well with this audience); log what you used.
    - **One file, every platform:** `reel.mp4` is 1080×1920 with text kept out
      of each app's button and caption areas, so the same file works on TikTok,

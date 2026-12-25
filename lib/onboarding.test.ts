@@ -52,8 +52,8 @@ test('the summary only promises reminders to someone who allowed them', () => {
   assert.match(text({ hardest: 'Isha', reminders: 'granted' }), /an hour after Isha begins/);
   assert.match(text({ hardest: 'all', reminders: 'granted' }), /A reminder as each prayer begins/);
   assert.doesNotMatch(text({ hardest: 'Fajr', reminders: 'denied' }), /eminder/);
-  assert.match(text({ gender: 'female' }), /Period Mode/);
-  assert.doesNotMatch(text({ gender: 'male' }), /Period Mode/);
+  assert.match(text({ gender: 'female' }), /Hayd Days/);
+  assert.doesNotMatch(text({ gender: 'male' }), /Hayd Days/);
 });
 
 test('times read as they do in the rest of the app', () => {

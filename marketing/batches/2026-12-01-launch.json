@@ -1,7 +1,7 @@
 {
   "hashtags": [
     "muslim",
-    "salah",
+    "islam",
     "deen"
   ],
   "posts": [
@@ -72,7 +72,12 @@
       "hashtags": [
         "fajr",
         "prayertracker"
-      ]
+      ],
+      "alt_ending": {
+        "text": "What gets you up for *Fajr?*",
+        "sub": "An earlier night, a second alarm, a friend who calls?",
+        "caption": "What actually helps you get up for Fajr? Share the one thing that works, someone needs it. Grow Pray is free to download on the App Store (link in bio)."
+      }
     },
     {
       "id": "p07",
@@ -91,13 +96,13 @@
           "type": "text",
           "sky": "dusk",
           "text": "Most habit apps treat a break like a *failure*",
-          "sub": "You pause for a week you cannot pray, and your progress resets to zero."
+          "sub": "Days you are not praying count as missed, and your progress resets to zero."
         },
         {
           "type": "text",
           "sky": "night",
-          "text": "Grow Pray has a built-in *Rest Period*",
-          "sub": "Tap once: streaks, reminders and garden decay pause gently."
+          "text": "Grow Pray has *Hayd Days*",
+          "sub": "Streaks are held, reminders go quiet, and your garden doesn't fade."
         },
         {
           "type": "shot",
@@ -109,10 +114,10 @@
         {
           "type": "cta",
           "text": "Grow Pray",
-          "sub": "No account needed · Data stays on your iPhone"
+          "sub": "No account needed · Prayer history stays on your iPhone"
         }
       ],
-      "caption": "Finally a prayer tracker that respects Rest Period instead of wiping your streak. Send this to a sister who needs it. Grow Pray is free to download on the App Store (link in bio).",
+      "caption": "For the days you're not praying: Hayd Days hold your streaks until you're back. Send this to a sister who needs it. Grow Pray is free to download on the App Store (link in bio).",
       "hashtags": [
         "muslimwomen",
         "prayertracker"
@@ -121,7 +126,7 @@
     {
       "id": "p08",
       "format": "garden-reveal",
-      "hook": "69 days until Ramadan: stop waiting for Night 1",
+      "hook": "Before Ramadan: stop waiting for Night 1",
       "accent": "gold",
       "slides": [
         {
@@ -129,8 +134,8 @@
           "image": "Growth.jpg",
           "focus": 0.44,
           "secs": 2.8,
-          "text": "*69 days* until Ramadan",
-          "sub": "Expected 8 Feb, in sha Allah. Stop waiting for Night 1."
+          "text": "*Before Ramadan:* stop waiting for Night 1",
+          "sub": "Expected around 8 Feb, in sha Allah."
         },
         {
           "type": "sequence",
@@ -153,11 +158,11 @@
         {
           "type": "cta",
           "sfx": "chime",
-          "text": "Day 69 starts today",
-          "sub": "Follow for Day 68 · Grow Pray on the App Store"
+          "text": "Start with your *next prayer*",
+          "sub": "Grow Pray · Free to download on the App Store"
         }
       ],
-      "caption": "Day 69 until Ramadan (expected 8 Feb, in sha Allah). Save this and start one prayer early so your routine survives after Eid. Grow Pray is free to download on the App Store (link in bio).",
+      "caption": "Ramadan is expected around 8 February, in sha Allah. Save this and start with one prayer now, so your routine is there before Night 1 and still there after Eid. Grow Pray is free to download on the App Store (link in bio).",
       "hashtags": [
         "ramadan2027",
         "ramadanprep"

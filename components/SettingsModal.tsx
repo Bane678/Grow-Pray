@@ -45,10 +45,10 @@ interface SettingsModalProps {
   onOpenPaywall: () => void;
   onRestorePurchases: () => Promise<boolean>;
   onResetProgress: () => void;
-  /** Opens Period Mode. Only given for sisters, which is what shows the row. */
+  /** Opens Hayd Days. Only given for sisters, which is what shows the row. */
   onRest?: () => void;
   isResting: boolean;
-  /** 'female' | 'male', or null if never answered. Decides whether Period Mode is offered. */
+  /** 'female' | 'male', or null if never answered. Decides whether Hayd Days is offered. */
   gender: 'female' | 'male' | null;
   onChangeGender: (value: 'female' | 'male') => void;
   onDebug?: () => void;
@@ -328,17 +328,6 @@ export const SettingsModal = memo(function SettingsModal({
           </Group>
 
           <Group heading="Sound" footer="Both stay quiet when your phone is on silent.">
-            <RowBody icon="speaker.wave.2.fill" label="Sound effects" end="none">
-              <Switch
-                value={sounds.effects}
-                onValueChange={(on) => { Haptics.selectionAsync(); setSoundEffects(on); }}
-                trackColor={{ false: '#3a435c', true: '#d99a6c' }}
-                ios_backgroundColor={sounds.effects ? undefined : '#3a435c'}
-                thumbColor="#ffffff"
-                accessibilityLabel="Sound effects"
-                style={{ alignSelf: 'center' }}
-              />
-            </RowBody>
             <RowBody icon="bird.fill" label="Garden sounds" end="none">
               <Switch
                 value={sounds.garden}
@@ -350,11 +339,22 @@ export const SettingsModal = memo(function SettingsModal({
                 style={{ alignSelf: 'center' }}
               />
             </RowBody>
+            <RowBody icon="speaker.wave.2.fill" label="Sound effects" end="none">
+              <Switch
+                value={sounds.effects}
+                onValueChange={(on) => { Haptics.selectionAsync(); setSoundEffects(on); }}
+                trackColor={{ false: '#3a435c', true: '#d99a6c' }}
+                ios_backgroundColor={sounds.effects ? undefined : '#3a435c'}
+                thumbColor="#ffffff"
+                accessibilityLabel="Sound effects"
+                style={{ alignSelf: 'center' }}
+              />
+            </RowBody>
           </Group>
 
           <Group
             heading="About you"
-            footer="Sisters get Period Mode, for the days they're not praying. We never see your answer."
+            footer="Sisters get Hayd Days, for the days they're not praying. We never see your answer."
           >
             <MenuView
               themeVariant="dark"
@@ -376,7 +376,7 @@ export const SettingsModal = memo(function SettingsModal({
               />
             </MenuView>
             {onRest && (
-              <Row icon="moon.fill" label="Period Mode" value={isResting ? 'On' : 'Off'} onPress={onRest} />
+              <Row icon="moon.fill" label="Hayd Days" value={isResting ? 'On' : 'Off'} onPress={onRest} />
             )}
           </Group>
 

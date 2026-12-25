@@ -1,4 +1,4 @@
-// ─── Period Mode ────────────────────────────────────────────────────────────────
+// ─── Hayd Days ──────────────────────────────────────────────────────────────────
 //
 // For the days a woman is not praying. While it is on, streaks are held, prayer
 // reminders go quiet and the garden does not fade (the mechanics live in
@@ -10,7 +10,7 @@
 //   PeriodModeSheet   the sheet that starts it
 //   PeriodModeBanner  what sits on the garden while it runs
 //
-// The banner deliberately says "Resting", not "Period Mode". It is on screen
+// The banner deliberately says "Resting", not "Hayd Days". It is on screen
 // for days, on a phone other people may glance at.
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -217,7 +217,7 @@ export function PeriodModeSheet({
                   <Text style={{
                     fontSize: 24, color: PERIOD.text, fontFamily: FONTS.display, marginTop: 2,
                   }}>
-                    Period Mode
+                    Hayd Days
                   </Text>
                   <Text style={{
                     fontSize: 14, lineHeight: 20, color: PERIOD.textSoft,
@@ -254,7 +254,7 @@ export function PeriodModeSheet({
                   Ends {endLabel}
                 </Text>
                 <Text style={{ fontSize: 12.5, color: PERIOD.textFaint, textAlign: 'center', marginTop: 4 }}>
-                  End it sooner, or start it again, whenever you need.
+                  End them sooner, or start again, whenever you need.
                 </Text>
 
                 <View style={{ marginTop: 20, gap: 11 }}>
@@ -275,7 +275,7 @@ export function PeriodModeSheet({
                   }}
                 >
                   <Text style={{ color: PERIOD.ink, fontSize: 16, fontWeight: '700', textAlign: 'center' }}>
-                    Start Period Mode
+                    Start Hayd Days
                   </Text>
                 </TouchableOpacity>
                 <TouchableOpacity
@@ -382,7 +382,7 @@ export function PeriodModeBanner({
               onPress={handleEnd}
               activeOpacity={0.7}
               accessibilityRole="button"
-              accessibilityLabel="End Period Mode"
+              accessibilityLabel="End Hayd Days"
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
               style={{
                 // Solid fill, dark text: guaranteed contrast whatever sky is

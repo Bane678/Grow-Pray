@@ -1,10 +1,76 @@
-id,batch,format,hook,status,platform,posted_on,sound,views,likes,comments,shares,saves,follows,profile_visits,notes
-p01,2026-12-01,garden-reveal,POV: you finally stopped missing prayers,ready,,,,,,,,,,,
-p02,2026-12-01,listicle,5 things that help you stop missing Fajr,ready,,,,,,,,,,,
-p03,2026-12-01,verified-reminder,Read this if your heart feels restless,ready,,,,,,,,,,,
-p04,2026-12-01,relatable,Prayers that hit different when you pray them on time,ready,,,,,,,,,,,
-p05,2026-12-01,app-demo,Struggling to pray all five? Make it visible.,ready,,,,,,,,,,,
-ex01,example,which-one-are-you,"If your salah grew a garden, which one is yours?",ready,,,,,,,,,,,
-p06,2026-12-01-launch,which-one-are-you,"If your Fajr grew a garden, which one is yours?",ready,,,,,,,,,,,
-p07,2026-12-01-launch,listicle,"Tired of prayer apps breaking your streak every month?",ready,,,,,,,,,,,
-p08,2026-12-01-launch,garden-reveal,"69 days until Ramadan: stop waiting for Night 1",ready,,,,,,,,,,,
+id,batch,format,hook,status,platform,posted_on,sound,views,likes,comments,shares,saves,follows,profile_visits,link,store_clicks,notes
+p01,2026-12-01,garden-reveal,POV: you finally stopped missing prayers,ready,,,,,,,,,,,,,
+p02,2026-12-01,listicle,5 things that help you stop missing Fajr,ready,,,,,,,,,,,,,
+p03,2026-12-01,verified-reminder,Read this if your heart feels restless,ready,,,,,,,,,,,,,
+p04,2026-12-01,relatable,Prayers that hit different when you pray them on time,ready,,,,,,,,,,,,,
+p05,2026-12-01,app-demo,Struggling to pray all five? Make it visible.,ready,,,,,,,,,,,,,
+ex01,example,which-one-are-you,"If your salah grew a garden, which one is yours?",ready,,,,,,,,,,,,,
+p06,2026-12-01-launch,which-one-are-you,"If your Fajr grew a garden, which one is yours?",ready,,,,,,,,,,,,,
+p07,2026-12-01-launch,listicle,Tired of prayer apps breaking your streak every month?,hold,,,,,,,,,,,,,waiting for Rest Period fix (now Hayd Days): hold until the new app build is live
+p08,2026-12-01-launch,garden-reveal,Before Ramadan: stop waiting for Night 1,ready,,,,,,,,,,,,,
+p09,week-2026-12-14,which-one-are-you,How did your salah really go last week?,ready,,,,,,,,,,,,,planned 2026-12-14 17:00
+p10,week-2026-12-14,listicle,Dhuhr keeps getting lost in your workday?,ready,,,,,,,,,,,,,planned 2026-12-15 17:00
+p11,week-2026-12-14,pov,POV: it is nearly Maghrib and no Asr yet,ready,,,,,,,,,,,,,planned 2026-12-16 17:00
+p12,week-2026-12-14,verified-reminder,Can't switch your mind off tonight?,ready,,,,,,,,,,,,,planned 2026-12-17 17:00
+p13,week-2026-12-14,ramadan-countdown,Before Ramadan: is your Fajr ready?,ready,,,,,,,,,,,,,"planned 2026-12-18 17:00; post on a Friday, it says Jumu'ah"
+p14,week-2026-12-14,period-mode,Do the days you're not praying wipe your progress?,hold,,,,,,,,,,,,,planned 2026-12-19 17:00; waiting for Rest Period fix (now Hayd Days): hold until the new app build is live
+p15,week-2026-12-14,relatable,Which prayer do you find hardest to keep?,ready,,,,,,,,,,,,,planned 2026-12-20 17:00
+p16,week-2026-12-14,listicle,Nervous to ask for time to pray Dhuhr at work?,ready,,,,,,,,,,,,,replaces the p14 slot; planned 2026-12-21 17:00; carousel only
+c01,nine-types,carousel: step by step,Stopped praying for a while? Come back in 5 steps,replaced,,,,,,,,,,,,,redrawn as g01 with the 1.0.1 art; not posted
+c02,nine-types,carousel: before and after,One Asr. One minute apart.,replaced,,,,,,,,,,,,,redrawn as g02 with the 1.0.1 art; not posted
+c03,nine-types,carousel: mistakes list,4 things you say right before you miss a prayer,replaced,,,,,,,,,,,,,redrawn as g03 with the 1.0.1 art; not posted
+c04,nine-types,carousel: myth vs truth,Myth: you just need more willpower,replaced,,,,,,,,,,,,,redrawn as g04 with the 1.0.1 art; not posted
+c05,nine-types,carousel: this vs that,"A list of prayer times, or a garden that needs you?",replaced,,,,,,,,,,,,,redrawn as g05 with the 1.0.1 art; not posted
+c06,nine-types,carousel: screenshot teardown,4 things hiding on this one screen,replaced,,,,,,,,,,,,,redrawn as g06 with the 1.0.1 art; not posted
+c07,nine-types,carousel: checklist,Your 2 minute checklist for waking up for Fajr,replaced,,,,,,,,,,,,,redrawn as g07 with the 1.0.1 art; not posted
+c08,nine-types,carousel: tools,5 things that make five prayers easier,replaced,,,,,,,,,,,,,redrawn as g08 with the 1.0.1 art; not posted
+c09,nine-types,carousel: how we built it,We built a garden that grows when you pray,replaced,,,,,,,,,,,,,redrawn as g09 with the 1.0.1 art; not posted
+g01,garden-nine,carousel: step by step,Stopped praying for a while? Come back in 5 steps,scheduled,instagram,,,,,,,,,,,,"scheduled in Meta's planner for 2026-12-24 21:30, confirmed there once"
+g02,garden-nine,carousel: before and after,Don't swipe until you've prayed,review,,,,,,,,,,,,,waiting for the owner to choose; 1.0.1 live
+g03,garden-nine,carousel: mistakes list,4 things you say right before you miss a prayer,scheduled,instagram,,,,,,,,,,,,"scheduled in Meta's planner for 2026-12-25 17:00, confirmed there once"
+g04,garden-nine,carousel: myth vs truth,Myth: you just need more willpower,scheduled,instagram,,,,,,,,,,,,"scheduled in Meta's planner for 2026-12-27 21:30, confirmed there once"
+g05,garden-nine,carousel: this vs that,"A list of prayer times, or a garden that needs you?",review,,,,,,,,,,,,,waiting for the owner to choose; 1.0.1 live
+g06,garden-nine,carousel: screenshot teardown,4 things hiding on this one screen,review,,,,,,,,,,,,,waiting for the owner to choose; 1.0.1 live
+g07,garden-nine,carousel: checklist,Do this tonight if Fajr keeps slipping,scheduled,instagram,,,,,,,,,,,,"scheduled in Meta's planner for 2026-12-26 21:30, confirmed there once"
+g08,garden-nine,carousel: tools,5 things that make five prayers easier,scheduled,instagram,,,,,,,,,,,,"scheduled in Meta's planner for 2026-12-28 17:00, confirmed there once"
+g09,garden-nine,carousel: how we built it,We built a garden that grows when you pray,review,,,,,,,,,,,,,waiting for the owner to choose; before 1.0.1 is live
+v01,viral-2026-12-24,open question,How many minutes do 5 prayers take?,posted,instagram,2026-12-24,,,,,,,,,,,scheduled on Instagram 2026-12-24 17:00 (Meta Business Suite); guess_the_minutes
+v02,viral-2026-12-24,open question,Pick a seed. No changing it.,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-25 21:30 (Meta Business Suite); pick_a_seed
+v03,viral-2026-12-24,open question,How many days of prayer fit in one football match?,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-26 12:00 (Meta Business Suite); one_football_match
+v04,viral-2026-12-24,open question,3 things couldn’t save it. The 4th takes 5 minutes.,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-27 17:00 (Meta Business Suite); the_4th_takes_5_minutes
+v05,viral-2026-12-24,open question,Which takes the longest? Pick one.,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-28 21:30 (Meta Business Suite); which_takes_longest
+v06,viral-2026-12-24,open question,You finish one series. How many days of prayer is that?,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-29 17:00 (Meta Business Suite); one_series
+v07,viral-2026-12-24,open question,This is your life in months,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-30 17:00 (Meta Business Suite); your_life_in_months
+v08,viral-2026-12-24,open question,A year has 365 days. How many go on prayer?,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2026-12-31 17:00 (Meta Business Suite); your_year_in_days
+v09,viral-2026-12-24,open question,How many prayers until Ramadan?,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2027-01-01 12:00 (Meta Business Suite); prayers_until_ramadan
+v10,viral-2026-12-24,open question,Pick a door. No changing it.,cancelled,instagram,,,,,,,,,,,,deleted from Instagram 2026-12-25 at the owner's request; was planned for 2027-01-02 21:30 (Meta Business Suite); pick_a_door
+v11,viral-2026-12-24,rescue,Something is alive under these stones,posted,instagram,2026-12-24,,,,,,,,,https://www.instagram.com/grow_pray/reel/DhVg4kRhKz6/,,posted straight away about 15:23 at the owner's request (first post on the account); under_the_stones
+v01,viral-2026-12-24,open question,How many minutes do 5 prayers take?,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-24 21:30, confirmed once in TikTok Studio Posts"
+v02,viral-2026-12-24,open question,Pick a seed. No changing it.,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-25 21:30, confirmed once in TikTok Studio Posts"
+v03,viral-2026-12-24,open question,How many days of prayer fit in one football match?,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-26 12:00, confirmed once in TikTok Studio Posts"
+v04,viral-2026-12-24,open question,3 things couldn’t save it. The 4th takes 5 minutes.,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-27 17:00, confirmed once in TikTok Studio Posts"
+v05,viral-2026-12-24,open question,Which takes the longest? Pick one.,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-28 21:30, confirmed once in TikTok Studio Posts"
+v06,viral-2026-12-24,open question,You finish one series. How many days of prayer is that?,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-29 17:00, confirmed once in TikTok Studio Posts"
+v07,viral-2026-12-24,open question,This is your life in months,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-30 17:00, confirmed once in TikTok Studio Posts"
+v08,viral-2026-12-24,open question,A year has 365 days. How many go on prayer?,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2026-12-31 17:00, confirmed once in TikTok Studio Posts"
+v09,viral-2026-12-24,open question,How many prayers until Ramadan?,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2027-01-01 12:00, confirmed once in TikTok Studio Posts"
+v10,viral-2026-12-24,open question,Pick a door. No changing it.,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2027-01-02 21:30, confirmed once in TikTok Studio Posts"
+v11,viral-2026-12-24,rescue,Something is alive under these stones,cancelled,tiktok,,,,,,,,,,,,"deleted from TikTok 2026-12-25 at the owner's request; was planned for 2027-01-03 17:00, confirmed once in TikTok Studio Posts"
+g03,garden-nine,carousel: mistakes list,4 things you say right before you miss a prayer,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-25 17:00, confirmed once in TikTok Studio Posts"
+g07,garden-nine,carousel: checklist,Do this tonight if Fajr keeps slipping,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-26 21:30, confirmed once in TikTok Studio Posts"
+g04,garden-nine,carousel: myth vs truth,Myth: you just need more willpower,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-27 21:30, confirmed once in TikTok Studio Posts"
+g08,garden-nine,carousel: tools,5 things that make five prayers easier,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-28 17:00, confirmed once in TikTok Studio Posts"
+g01,garden-nine,carousel: step by step,Stopped praying for a while? Come back in 5 steps,scheduled,tiktok,,,,,,,,,,,,"scheduled on TikTok for 2026-12-29 21:30, confirmed once in TikTok Studio Posts"
+v12,viral-2026-12-25,phone story,What time is Asr?,posted,instagram,2026-12-25,,,,,,,,,,,scheduled on Instagram 2026-12-25 07:30 (Meta Business Suite); time_for_asr; analytics check at 18:00
+v13,daily-2026-12-25,count along,Can you keep all five up?,review,instagram,,,,,,,,,,,,waiting for the owner's yes; planned 2027-01-04 21:30; keep_all_five_up
+v13,daily-2026-12-25,count along,Can you keep all five up?,review,tiktok,,,,,,,,,,,,waiting for the owner's yes; planned 2027-01-04 21:30; keep_all_five_up
+v14,trio-2026-12-25,told story,Have you prayed?,review,instagram,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; have_you_prayed
+v15,trio-2026-12-25,told story,5 people. 1 bathroom.,review,instagram,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; five_people_one_bathroom
+v16,trio-2026-12-25,told story,Who took my shoes?,review,instagram,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; who_took_my_shoes
+v14,trio-2026-12-25,told story,Have you prayed?,review,tiktok,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; have_you_prayed
+v15,trio-2026-12-25,told story,5 people. 1 bathroom.,review,tiktok,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; five_people_one_bathroom
+v16,trio-2026-12-25,told story,Who took my shoes?,review,tiktok,,,,,,,,,,,,batch 12 (ads12.py); waiting for the owner; who_took_my_shoes
+v17,keith-2026-12-25,told story,Why is the tap freezing?,scheduled,instagram,,,,,,,,,,,,batch 13 remade in 3D ink (keith3d/film.py); scheduled for 2026-12-25 14:00 and confirmed once in Meta's scheduled list; keith_runs_your_hot_water
+v17,keith-2026-12-25,told story,Why is the tap freezing?,scheduled,tiktok,,,,,,,,,,,,batch 13 remade in 3D ink (keith3d/film.py); scheduled for 2026-12-25 14:00 and confirmed once in TikTok Studio Posts; keith_runs_your_hot_water
+v18,framework-2026-12-25,do it with me,One SubhanAllah with each step.,review,instagram,,,,,,,,,,,,batch 14 (walk3d); FRAMEWORK variation 4; waiting for the owner; one_subhanallah_each_step_v2
+v18,framework-2026-12-25,do it with me,One SubhanAllah with each step.,review,tiktok,,,,,,,,,,,,batch 14 (walk3d); FRAMEWORK variation 4; waiting for the owner; one_subhanallah_each_step_v2

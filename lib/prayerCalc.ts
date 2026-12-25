@@ -577,7 +577,7 @@ export function openPrayerWindow(
  * already starts at today; matching on the name alone silenced all of today's
  * alerts for anyone who logged Isha after midnight.
  *
- * `notBefore` holds everything back until Period Mode ends. The alerts after
+ * `notBefore` holds everything back until Hayd Days ends. The alerts after
  * that moment are booked anyway, because the app may well not be opened on the
  * day it ends.
  */

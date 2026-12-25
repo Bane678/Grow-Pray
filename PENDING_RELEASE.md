@@ -66,7 +66,7 @@ spare iPhone, or be sure you are happy to lose the garden first.
 - [ ] After 3 days without a prayer the outer trees are bare and the next ring is decaying. Each prayer undoes one day.
 - [ ] Trees stay in the middle of their tile when they change.
 - [ ] A day after your last prayer: "Keep your garden green". Two days after: "Your garden is dying. Mark a prayer now to save it."
-- [ ] Period Mode on: nothing decays and neither of those reminders arrives.
+- [ ] Hayd Days on: nothing decays and neither of those reminders arrives.
 - [ ] Before this goes live, the website and support page need new wording. They still say the garden recovers when you log your next prayer.
 
 **Switching between tabs**
@@ -124,7 +124,7 @@ spare iPhone, or be sure you are happy to lose the garden first.
 - [ ] Shop, Power-ups and Coins: the lists open, and the prices look right.
 - [ ] Challenges: collect a finished one. The coins go up and it says Collected.
 - [ ] History: a day with five prayers is all grass, a day with none is bare earth. Tap a day to see its prayers. Log a prayer and today grows greener.
-- [ ] History: days in Period Mode, and days before you started, are plain with no tile.
+- [ ] History: days in Hayd Days, and days before you started, are plain with no tile.
 - [ ] Read, Qur'an: search for Kahf, open it, change the text size, close it and open it again. It goes back to your place and keeps the size.
 - [ ] Read, Hadith and Saved: older bookmarks, hearts, notes and drawings are all still there.
 - [ ] Read: count on the tasbih, then switch to My own (Premium) and change the target.
@@ -137,11 +137,17 @@ spare iPhone, or be sure you are happy to lose the garden first.
 - [ ] In History, that Isha is under the day before, not the new day.
 - [ ] The new day's reminders arrive.
 
-**Period Mode (takes a day)**
+**Hayd Days (takes a day)**
 
-- [ ] Settings, I am a, Sister, then Period Mode, 1 day. No prayer reminders arrive.
+- [ ] Settings, I am a, Sister, then Hayd Days, 1 day. No prayer reminders arrive.
 - [ ] Do not open the app until it ends. A notice says "Your reminders are back", and the next prayer reminder arrives.
 - [ ] Open it. Streaks are unchanged.
+
+**Changed after build 32 (build 33 or later)**
+
+- [ ] Settings, I am a, Sister: the row, the page and its button all say Hayd Days, not Period Mode.
+- [ ] By day and by night, "until Asr" under the countdown and all five prayer times are easy to read.
+- [ ] Mark a prayer with a 1.25x bonus. The little box says "5 × 1.25", not 1.3.
 
 ### New since build 30: turning the garden, sounds and new art
 
@@ -164,7 +170,9 @@ Sounds
 - [ ] Phone not on silent: mark a prayer, plant, buy something, claim a challenge. Nothing is too loud or too quiet.
 - [ ] Tap the tasbih as fast as you can to 33. Every tap counts and the sound does not glitch.
 - [ ] Play a recitation in another app, then open Grow Pray. The recitation keeps playing.
-- [ ] Settings, Sound: turn Garden sounds on, go to the garden and listen for a minute by day and by night. There is no gap when it repeats. It stops when you leave the garden or the app.
+- [ ] The garden's background sound is on by itself, on every page. Listen for a minute by day and by night. There is no gap when it repeats. It stops when you leave the app.
+- [ ] Settings, Sound: Garden sounds is the first switch. Turn it off, close the app fully and open it again. It stays off.
+- [ ] Reward screens: the sound for the reward is easy to hear over the background.
 - [ ] Turn Sound effects off. Everything goes quiet.
 
 New art and screens
@@ -192,9 +200,9 @@ Not in 1.0.1: new trees, including three choices for the Ramadan tree, are finis
 ## 4. When Apple approves it
 
 - [ ] Release it.
-- [ ] Commit everything, merge this branch into `master` and push. The new painted home page has been live since 2026-12-24, but **without** four things version 1.0 doesn't have: Period Mode, iPhone backup, the second reminder and "made up" prayers. `index.html` on this branch includes them, so **if Git reports a conflict in `index.html`, keep this branch's version**. The merge also updates the support page and the privacy policy. They describe Period Mode, so not before release. Set the privacy policy's effective date to that day.
+- [ ] Commit everything, merge this branch into `master` and push. The new painted home page has been live since 2026-12-24, but **without** four things version 1.0 doesn't have: Hayd Days, iPhone backup, the second reminder and "made up" prayers. `index.html` on this branch includes them, so **if Git reports a conflict in `index.html`, keep this branch's version**. The merge also updates the support page and the privacy policy. They describe Hayd Days, so not before release. Set the privacy policy's effective date to that day.
 - [ ] Open growpray.com on a phone and a computer. Tap Get the app: it opens Grow Pray in the App Store.
-- [ ] Posts `p07` and `p14` can go out. They were waiting for Period Mode.
+- [ ] Posts `p07` and `p14` can go out. They were waiting for Hayd Days.
 
 ## iCloud backup
 

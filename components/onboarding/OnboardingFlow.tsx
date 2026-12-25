@@ -556,8 +556,8 @@ function You({ p, update, onContinue }: { p: Progress; update: (c: Partial<Progr
           <View style={[s.card, glass, { flexDirection: 'row', gap: 14, marginTop: 12 }]}>
             <MaterialCommunityIcons name="moon-waning-crescent" size={26} color="#c3cbf5" />
             <Text maxFontSizeMultiplier={1.35} style={[s.body, { flex: 1 }]}>
-              <Text style={s.strong}>Period Mode is ready for you.</Text>{'\n'}
-              Switch it on in Settings when you need it. Reminders go quiet and your streaks are held.
+              <Text style={s.strong}>Hayd Days are ready for you.</Text>{'\n'}
+              Turn them on in Settings when you need them. Reminders go quiet and your streaks are held.
             </Text>
           </View>
         )}

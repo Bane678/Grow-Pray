@@ -12,7 +12,7 @@ self-contained and can also be opened directly in a browser.
 | **v4: Night Garden** | `index-v4-night-garden.html` | v2 with its wording corrected. Never published. |
 | **v5: One garden, one day** | `index.html` | The active page, built 24 December 2026. Painted garden, one sky from morning to night, real app pages. Its pictures are in `web-assets/home/`. |
 
-**Currently active: v5, live on growpray.com since 24 December 2026.** The live copy leaves out Period Mode, iPhone backup, the second reminder and "made up" prayers until 1.0.1 is released. This file includes them.
+**Currently active: v5, live on growpray.com since 24 December 2026.** The live copy leaves out Hayd Days, iPhone backup, the second reminder and "made up" prayers until 1.0.1 is released. This file includes them.
 
 ## How to switch
 

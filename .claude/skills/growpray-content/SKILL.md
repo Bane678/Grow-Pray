@@ -9,6 +9,10 @@ You write a batch of posts as JSON, render them with `scripts/content_render.py`
 check the contact sheet, and hand the user ready-to-post files. You never post
 anything yourself.
 
+**`marketing/GROWTH-PLAN.md` comes first.** It holds the audience, the funnel, the weekly mix and what we know about
+viral hooks and editing. Where it and this file disagree, it wins. For one video a day, use the `growpray-daily` skill;
+this file covers slideshows, carousels and screenshot reels.
+
 ## 1. Before writing, read what's been learned
 
 1. `marketing/learnings.md`: lessons from past batches. These override the
@@ -62,7 +66,8 @@ These are principles, not a template. Think about why each one works.
   one post in three can be openly about the app.
 - **Hope, never shame.** No guilt-tripping people who miss prayers, no
   "you're a bad Muslim if". The app's whole idea is that each prayer grows
-  something. Keep that tone.
+  something. Keep that tone. (Sermon videos are the exception, by the owner's choice:
+  `marketing/engine/SERMONS.md`.)
 - **Short lines.** Headlines up to about 10 words, subs up to about 10. Big text
   reads at thumbnail size; paragraphs don't, and long subs make a reel drag.
 - **Reels are fast; carousels can breathe.** A reel aims for 10 to 18 seconds,
@@ -71,16 +76,19 @@ These are principles, not a template. Think about why each one works.
   their own pace) than as a reel; if its reel would run past ~20 seconds, set
   `"video": false` on the post and post it as a carousel/photo post only.
 - **Sound is part of the edit.** The renderer adds sound design automatically
-  (a hit on the hook, whooshes on cuts, a pop per word, a wind bed, normalised
-  to platform loudness). Add `"riser": true, "impact": true` on the payoff
-  slide, `step_sfx: "coin"` on growth sequences, `sfx: "chime"` on the end card.
-  No music, ever: it's never baked in, and the playbook covers what to add
+  (a soft thump on the hook, whooshes on cuts, a light tap per word, a wind bed,
+  normalised to platform loudness). Add `"riser": true, "impact": true` on the payoff
+  slide, `step_sfx: "coin"` on growth sequences, `sfx: "bloom"` on the end card.
+  Nothing may sound like an instrument (`art/pack/SOUND-RULES.md`). No music, ever: it's never baked in, and the playbook covers what to add
   on the platform.
 - **Make the ending loop or ask.** End on a question the comments answer
   ("comment 1, 2 or 3") or on a frame that flows back into the first one, so
   people watch twice.
 - **End with a reason to comment or save** in the caption: a question, "save
   this for tonight", "send this to someone who needs it".
+
+- **Never use #salah.** On TikTok it is Mo Salah football. Use #islam, #muslimtiktok, #dhikr, #fajr.
+- Proven viral formats in our niche, with numbers: `marketing/viral_ads/README.md`.
 
 ## 3. Formats that fit Grow Pray
 
@@ -110,7 +118,7 @@ mid-January lean into Ramadan prep, Taraweeh and keeping prayers after Ramadan.
 - No rulings (fatwas), no claims about reward amounts, no "guaranteed Jannah".
 - Tips stay practical (sleep earlier, alarm across the room). Nothing that
   depends on a madhab or is disputed.
-- No faces, people or animals in visuals. The app avoids them and the account
+- No full-faced people or animals in visuals. A hand, a thumb or first person is fine if no other living creature appears (owner, 24 Dec 2026). The app avoids them and the account
   is faceless by design.
 
 ## 5. Facts you may claim (keep to these)
@@ -124,13 +132,13 @@ free to download, website growpray.com.
 - Per-prayer streaks, streak freezes, daily and weekly challenges, coins and XP.
 - Qibla compass; full Qur'an (114 surahs, Arabic and English); a selection
   from Nawawi's Forty Hadith with grades and sources; dhikr / tasbih counter with adhkar.
-- Period Mode, for sisters during their period: streaks are held, prayer
+- Hayd Days, for sisters during their period: streaks are held, prayer
   reminders stop and the garden does not fade. She chooses 1 to 60 days and can
   end it early. It is NOT for travel or illness. Talk about it gently and
   plainly, as "the days you're not praying", never "a week off prayer". Only
-  post about it once the build with Period Mode is live on the App Store.
+  post about it once the build with Hayd Days is live on the App Store.
 - A prayer whose time has passed can be logged as "made up" the same day. It
-  earns a little XP and does not keep the streak. (Same build as Period Mode.)
+  earns a little XP and does not keep the streak. (Same build as Hayd Days.)
 - The day/night sky in the app follows the real time of day.
 - Premium exists (2-week trial). Don't quote prices in posts.
 
@@ -160,7 +168,7 @@ unique id across batches.
 
 ```json
 {
-  "hashtags": ["muslim", "salah", "deen"],
+  "hashtags": ["muslim", "islam", "deen"],
   "posts": [
     {
       "id": "p06",
@@ -197,8 +205,8 @@ sage | green (or a hex). `focus` 0 to 1 moves a screenshot crop up or down
 headline size. `secs` overrides how long a slide shows in the video (default
 scales with word count). `zoom` sets the push-in (0 for none). `sfx` plays a
 sound when the slide's text appears, `step_sfx` on each step of a `sequence`:
-`coin`, `chime` or `chop`, all from the app itself. Use sound sparingly: a coin
-on growth steps and a chime on the end card is plenty.
+`coin`, `bloom`, `grow`, `ground`, `bead` or `chop`, all from the app itself. Use
+sound sparingly: a coin on growth steps and `bloom` on the end card is plenty.
 Keep each post to 3 to 7 slides. Use 3 to 5 hashtags in total per post.
 
 A `compare` slide stacks numbered gardens under a headline, the "which one is
@@ -235,7 +243,7 @@ the per-word pops on a slide. `"video": false` on a post skips its reel.
 
 `marketing/batches/example.json` is the reference reel (about 11 seconds):
 mirror hook over three gardens → "this is how a 1 becomes a 3" growth sequence
-with rising coins → riser and hit into the full night garden → end card asking
+with coins → riser and hit into the full night garden → end card asking
 for a comment. Copy its shape when in doubt.
 
 ## 8. Render and review

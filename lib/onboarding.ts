@@ -134,7 +134,7 @@ export function readyLines(p: Progress): ReadyLine[] {
     }
   }
   lines.push({ icon: 'snowflake', text: 'One streak freeze to start you off', detail: 'It keeps your streaks if you miss a prayer.' });
-  if (p.gender === 'female') lines.push({ icon: 'moon-waning-crescent', text: 'Period Mode, whenever you need it' });
+  if (p.gender === 'female') lines.push({ icon: 'moon-waning-crescent', text: 'Hayd Days, whenever you need them' });
   return lines;
 }
 

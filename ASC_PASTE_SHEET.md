@@ -111,7 +111,7 @@ Grow Pray shows your local prayer times, lets you log each salah, and grows a pi
 • An XP multiplier that builds with each run of complete days
 • Coin bonuses at 7, 30 and 100 day streaks
 • Streak freezes, used automatically if you miss a prayer
-• Period Mode for sisters: streaks held, reminders paused, garden kept
+• Hayd Days for sisters: streaks held, reminders paused, garden kept
 
 🧭 WORSHIP TOOLS
 • Qibla compass
@@ -146,7 +146,7 @@ muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habi
 
 ## Version 1.0.1 — What's New in This Version
 ```
-• New: Period Mode. Sisters can pause for their period. Streaks are held, prayer reminders stop until it ends, and your garden does not fade.
+• New: Hayd Days. Sisters can pause for their period. Streaks are held, prayer reminders stop until the days end, and your garden does not fade.
 • New: log a prayer you made up later.
 • New day and night skies for your garden.
 • Four more hadith in the Hadith tab.

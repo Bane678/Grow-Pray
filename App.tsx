@@ -191,6 +191,7 @@ const THEME = {
   // Cool, so it recedes behind the warm peach ACTIVE chip, which is the one
   // that can actually be tapped and must stay dominant.
   upNext: '#a5b4fc',
+  upNextText: '#dde2ff',       // The same periwinkle for small words in the prayer bar, light enough for the daytime sky
   upNextMuted: 'rgba(165,180,252,0.12)',
   // Active but running out. Sits between accent and danger: hotter than peach,
   // but not the flat red reserved for a prayer that was actually missed.
@@ -199,7 +200,9 @@ const THEME = {
   text: '#e8e0d6',             // Primary text (warm off-white)
   textSecondary: '#6b7280',    // Muted gray
   textMuted: 'rgba(255,255,255,0.35)', // Very subtle labels
+  countdownNote: 'rgba(232,224,214,0.85)', // "until Asr" inside the countdown ring
   success: '#4ade80',          // Prayer completed, garden healthy
+  successText: '#c9f7d8',      // The same green for small words, light enough for the daytime sky
   successMuted: 'rgba(74,222,128,0.15)',
   warning: '#fb923c',          // Streaks, fire
   coin: '#fbbf24',             // Coin-related
@@ -978,13 +981,13 @@ function TopInfoBar({
               {!nextPrayer ? (
                 <View style={{ alignItems: 'center', justifyContent: 'center', marginBottom: 28 }}>
                   <Image source={ICON_MOON} style={{ width: 22, height: 22 }} resizeMode="contain" />
-                  <Text style={{ fontSize: 8, fontWeight: '600', color: THEME.textSecondary, marginTop: 2, letterSpacing: 0.5 }}>Resting</Text>
+                  <Text style={{ fontSize: 8, fontWeight: '600', color: THEME.countdownNote, marginTop: 2, letterSpacing: 0.5 }}>Resting</Text>
                 </View>
               ) : (
                 <Text style={{
                   fontSize: 9,
-                  fontWeight: '500',
-                  color: THEME.textSecondary,
+                  fontWeight: '600',
+                  color: THEME.countdownNote,
                   marginTop: 1,
                 }}>
                   {`until ${nextPrayer}`}
@@ -1122,12 +1125,12 @@ function FloatingPrayerBar({
               else if (isMissed) ringColor = 'rgba(239, 68, 68, 0.5)';
               else if (isNext) ringColor = 'rgba(165,180,252,0.60)';
 
-              let textColor = 'rgba(255,255,255,0.4)';
-              if (isCompleted) textColor = THEME.success;
+              let textColor = 'rgba(255,255,255,0.72)';
+              if (isCompleted) textColor = THEME.successText;
               else if (isMadeUp) textColor = THEME.coin;
               else if (isActive) textColor = '#fff';
               else if (isMissed) textColor = THEME.danger;
-              else if (isNext) textColor = THEME.upNext;
+              else if (isNext) textColor = THEME.upNextText;
 
               return (
                 <View key={prayer} style={{ alignItems: 'center', flex: 1 }}>
@@ -1215,12 +1218,12 @@ function FloatingPrayerBar({
                     <Text style={{
                       fontSize: 10,
                       fontWeight: '700',
-                      color: isCompleted ? 'rgba(74,222,128,0.7)'
+                      color: isCompleted ? THEME.successText
                         : isMadeUp ? 'rgba(251,191,36,0.75)'
                         : isUrgent ? THEME.urgent
                         : isActive ? 'rgba(232,168,124,0.9)'
-                        : isNext ? 'rgba(165,180,252,0.90)'
-                        : 'rgba(255,255,255,0.3)',
+                        : isNext ? THEME.upNextText
+                        : 'rgba(255,255,255,0.72)',
                       marginTop: 2,
                     }}>
                       {/* In the closing minutes the start time is the least
@@ -1477,7 +1480,7 @@ function RewardToast({ xp, baseXp, multiplier, coins, visible, onComplete }: {
             marginTop: 2,
             opacity: 0.9,
           }}>
-            {baseXp} × {multiplier.toFixed(1)}
+            {baseXp} × {Number(multiplier.toFixed(2))}
           </Text>
         )}
 
@@ -2631,7 +2634,7 @@ function AppInner() {
   const appMountTime = useRef(Date.now());
   const [showOnboarding, setShowOnboarding] = useState<boolean | null>(null); // null = loading
   // Asked once in onboarding, changeable in Settings. It decides one thing:
-  // whether Period Mode is offered. Stored on the phone only - it is never
+  // whether Hayd Days is offered. Stored on the phone only - it is never
   // passed to analytics. null = not answered (anyone who installed before the
   // question existed).
   const [gender, setGender] = useState<'female' | 'male' | null>(null);
@@ -3833,16 +3836,15 @@ function AppInner() {
     }, 2600);
     return () => clearTimeout(t);
   }, [fullGardenSeen, showFullGarden, gardenState.gardenFull, premium.loading, premium.isPremium, celebration, celebrationsBlocked, celebrationQueue.length, activeTab]);
-  // The garden's own sounds, only while the garden is what you are looking at.
-  // Off until someone turns them on in Settings.
+  // The garden's own sounds, behind every page for as long as the app is open.
+  // On until someone turns them off in Settings.
   const { garden: gardenSoundsOn } = useSoundSettings();
   const [appInFront, setAppInFront] = useState(AppState.currentState !== 'background');
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => setAppInFront(state === 'active'));
     return () => sub.remove();
   }, []);
-  const hearGarden = gardenSoundsOn && appInFront && appFullyReady && showOnboarding === false && !showPreparing
-    && activeTab === 'garden' && !showPaywall && !showFullGarden && !celebration;
+  const hearGarden = gardenSoundsOn && appInFront && appFullyReady && showOnboarding === false && !showPreparing;
 
   const openMoreRoom = useCallback(() => { setPaywallReason('garden_limit'); setShowPaywall(true); }, []);
   const grownTrees = useMemo<GrownTree[]>(() => {
@@ -3984,7 +3986,7 @@ function AppInner() {
     }).start();
   }, []);
   
-  // Period Mode is started from Settings, but its banner (and the End button)
+  // Hayd Days is started from Settings, but its banner (and the End button)
   // lives on the garden. Send the user there when it begins so they see it
   // take effect. The tab bar stays live throughout, so dhikr, the shop and
   // Settings are all still reachable for the days it runs.
@@ -4492,7 +4494,7 @@ function AppInner() {
       {/* Celebrations: streaks, perfect days, bonus, trees, freezes, recap, welcome back */}
       <CelebrationHost item={celebration?.item ?? null} id={celebration?.id ?? 0} onClose={closeCelebration} onRenewNiyyah={renewNiyyah} isDay={isDay} />
       
-      {/* Period Mode sheet */}
+      {/* Hayd Days sheet */}
       <PeriodModeSheet
         visible={showRestModal}
         onClose={() => setShowRestModal(false)}
@@ -5735,7 +5737,7 @@ function AppInner() {
           onOpenPaywall={openPaywallFromSettings}
           onRestorePurchases={premium.restorePurchases}
           onResetProgress={noopResetProgress}
-          // Period Mode is only offered to sisters.
+          // Hayd Days is only offered to sisters.
           onRest={gender === 'female' ? () => setShowRestModal(true) : undefined}
           isResting={isResting}
           gender={gender}
@@ -5884,7 +5886,7 @@ function AppInner() {
           </TouchableOpacity>
         )}
 
-        {/* Prayer bar - or, during Period Mode, the banner that stands in for
+        {/* Prayer bar - or, during Hayd Days, the banner that stands in for
             it. The bar stays mounted (invisible, untouchable) underneath so the
             slot keeps its height and the garden never shifts when the mode
             starts or ends. */}
@@ -5929,7 +5931,7 @@ function AppInner() {
           </View>
         )}
 
-        {/* Bottom Tab Bar - never unmounted, and live during Period Mode too:
+        {/* Bottom Tab Bar - never unmounted, and live during Hayd Days too:
             there are several days in it, and dhikr, du'a, the shop and Settings
             are all still hers to use. */}
         <View style={{ opacity: (screenshotChromeHidden && activeTab === 'garden') ? 0.01 : 1 }}>

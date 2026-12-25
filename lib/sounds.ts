@@ -53,6 +53,8 @@ const EFFECTS_KEY = '@GrowPray:soundEffects';
 const GARDEN_KEY = '@GrowPray:gardenSounds';
 
 type Settings = { effects: boolean; garden: boolean };
+// Both are on until someone turns them off. The garden waits for the saved choice
+// to be read, so it never starts up for someone who has turned it off.
 let settings: Settings = { effects: true, garden: false };
 const listeners = new Set<() => void>();
 
@@ -86,8 +88,8 @@ const loaded: Partial<Record<SoundName, Audio.Sound[]>> = {};
 const ready: Promise<unknown> = (async () => {
   try {
     const [effects, garden] = await Promise.all([AsyncStorage.getItem(EFFECTS_KEY), AsyncStorage.getItem(GARDEN_KEY)]);
-    change({ effects: effects !== '0', garden: garden === '1' });
-  } catch { /* keep the usual settings */ }
+    change({ effects: effects !== '0', garden: garden !== '0' });
+  } catch { change({ garden: true }); }
   // Quiet when the phone is on silent, and never stops something the person is
   // already listening to, such as a recitation in another app.
   await Audio.setAudioModeAsync({

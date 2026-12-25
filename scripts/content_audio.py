@@ -1,8 +1,10 @@
 """Sound design for Grow Pray reels, generated in code.
 
-Nothing here is music and nothing needs a licence: the whooshes, pops, impact,
-riser and wind are synthesised from noise and sine sweeps, and the coin and
-chime are the app's own sound effects. The mix is normalised to the loudness
+The owner's rule (art/pack/SOUND-RULES.md): nothing may sound like a musical
+instrument, so no bells, chimes, drums or plucks, and no sound may step up or down in
+pitch, because that makes a tune. The whooshes, pops, hits, riser and wind are
+shaped noise with no note in them. The coins, tree and bead are the app's own
+sounds, chosen by the owner, and always play at one pitch. The mix is normalised to the loudness
 TikTok, Reels and Shorts play at (about -14 LUFS), so posts don't sound quiet
 next to everything else in the feed.
 
@@ -20,8 +22,12 @@ SR = 44100
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOUNDS = os.path.join(ROOT, 'assets', 'sounds')
 APP_SOUNDS = {
-    'coin': 'xp_sound.mp3',
-    'chime': 'challenge_complete.wav',
+    'coin': 'game/coins.mp3',
+    'bloom': 'game/flourish.mp3',
+    'chime': 'game/flourish.mp3',   # old name, kept so older batch files still render; it is not a chime
+    'grow': 'game/tree-grows.mp3',
+    'ground': 'game/ground.mp3',
+    'bead': 'game/bead.mp3',
     'chop': 'Axe_Cut.mp3',
 }
 TARGET_LUFS = -14.0
@@ -77,21 +83,21 @@ def whoosh(rng, dur=0.42):
 
 
 def pop(rng, pitch=1.0):
-    """Short soft blip for a word landing on screen."""
-    t = _t(0.075)
-    f = 1150 * pitch * (0.55 + 0.45 * np.exp(-t * 60))
-    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 48)
-    click = rng.standard_normal(len(t)) * np.exp(-t * 900) * 0.25
-    return _stereo(_norm(tone + click), rng.uniform(-0.25, 0.25))
+    """Short soft tap for a word landing on screen. Noise only; pitch is ignored on purpose."""
+    t = _t(0.09)
+    x = rng.standard_normal(len(t))
+    body = _lowpass_fft(x, 1500) - _lowpass_fft(x, 260)
+    return _stereo(_norm(body * np.exp(-t * 62) + 0.2 * x * np.exp(-t * 700)), rng.uniform(-0.25, 0.25))
 
 
 def impact(rng):
-    """Low hit for the hook: a pitch-dropping sub thump plus a dull transient."""
-    t = _t(1.1)
-    f = 42 + 70 * np.exp(-t * 10)
-    sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 3.8)
-    hit = _lowpass_fft(rng.standard_normal(len(t)), 900) * np.exp(-t * 28)
-    mono = np.tanh(1.6 * _norm(sub + 0.8 * _norm(hit)))
+    """Heavy earth landing, for the hook. Shaped noise, never a drum: no note in it."""
+    t = _t(1.0)
+    x = rng.standard_normal(len(t))
+    weight = _norm(_lowpass_fft(x, 420, 3) - _lowpass_fft(x, 60)) * np.exp(-t * 7)
+    hit = _norm(_lowpass_fft(rng.standard_normal(len(t)), 1500)) * np.exp(-t * 30)
+    grit = _norm(rng.standard_normal(len(t)) * (rng.random(len(t)) > 0.985)) * np.exp(-t * 6)
+    mono = np.tanh(1.8 * _norm(weight + 0.7 * hit + 0.12 * grit))
     return _stereo(_norm(mono))
 
 
@@ -125,8 +131,8 @@ def wind(rng, dur):
 _cache = {}
 
 
-def app_sound(name, pitch=1.0):
-    """Decode one of the app's own sounds; pitch > 1 plays it higher."""
+def app_sound(name):
+    """Decode one of the app's own sounds. One pitch only: steps in pitch would be a tune."""
     if name not in APP_SOUNDS:
         raise SystemExit(f"Unknown sound '{name}'. Use one of: {', '.join(APP_SOUNDS)}")
     if name not in _cache:
@@ -134,22 +140,16 @@ def app_sound(name, pitch=1.0):
                               '-f', 'f32le', '-ac', '2', '-ar', str(SR), '-'],
                              capture_output=True, check=True).stdout
         _cache[name] = _norm(np.frombuffer(raw, dtype=np.float32).reshape(-1, 2).astype(np.float64))
-    snd = _cache[name]
-    if abs(pitch - 1) < 1e-3:
-        return snd
-    idx = np.arange(0, len(snd) - 1, pitch)
-    lo = idx.astype(int)
-    frac = (idx - lo)[:, None]
-    return snd[lo] * (1 - frac) + snd[lo + 1] * frac
+    return _cache[name]
 
 
 # Levels before loudness normalisation, relative to each sound's own peak.
 LEVELS = {'wind': 0.05, 'pop': 0.16, 'whoosh': 0.34, 'impact': 0.9, 'riser': 0.42,
-          'coin': 0.5, 'chime': 0.62, 'chop': 0.45}
+          'coin': 0.3, 'chime': 0.8, 'bloom': 0.8, 'grow': 0.7, 'ground': 0.6, 'bead': 0.6, 'chop': 0.45}
 # With a voiceover the effects step back: the voice carries the reel, and
 # word pops under speech just sound busy.
 VOICED_LEVELS = dict(LEVELS, wind=0.035, pop=0.06, whoosh=0.24, impact=0.7, riser=0.3,
-                     coin=0.36, chime=0.45)
+                     coin=0.22, chime=0.55, bloom=0.55, grow=0.5, ground=0.42, bead=0.42)
 VOICE_GAIN = 0.95
 DUCK = 0.55      # effects drop to 45% while the voice is speaking
 
@@ -161,6 +161,7 @@ class Mix:
         self.vox = np.zeros((self.n, 2)) if voiced else None
         self.levels = VOICED_LEVELS if voiced else LEVELS
         self.rng = np.random.default_rng(seed)
+        self.last_coin = -9.0
 
     def add(self, at, sound, gain, target=None):
         target = self.buf if target is None else target
@@ -177,6 +178,11 @@ class Mix:
 
     def event(self, kind, at, pitch=1.0):
         r = self.rng
+        if kind == 'coin':              # a run of coins rings like a bell, so one coin, then soft taps
+            if 0 <= at - self.last_coin < 0.6:
+                kind = 'pop'
+            else:
+                self.last_coin = at
         if kind == 'pop':
             snd = pop(r, pitch)
         elif kind == 'whoosh':
@@ -188,7 +194,7 @@ class Mix:
             snd = riser(r)
             at -= len(snd) / SR  # ends on the cut
         else:
-            snd = app_sound(kind, pitch)
+            snd = app_sound(kind)
         self.add(at, snd, self.levels.get(kind, 0.5))
 
     def bed(self):
@@ -211,7 +217,9 @@ class Mix:
     def write(self, path, tmp_dir):
         """Write the mix as AAC-ready WAV normalised to platform loudness."""
         raw = os.path.join(tmp_dir, 'mix_raw.wav')
-        x = np.tanh(self._ducked() * 1.1) / np.tanh(1.1)  # gentle safety clip
+        x = self._ducked()
+        drive = 1.1 if self.vox is not None else 2.6      # without a voice, lift the small sounds towards the big hits
+        x = np.tanh(x * drive) / np.tanh(drive)
         with wave.open(raw, 'wb') as w:
             w.setnchannels(2)
             w.setsampwidth(2)

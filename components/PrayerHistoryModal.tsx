@@ -22,7 +22,7 @@ interface HistoryPageProps {
   completedToday: Set<string>;
   /** The day `completedToday` describes ('YYYY-MM-DD'). Defaults to today. */
   completedDay?: string | null;
-  /** Period Mode, past and present. Those days are left blank, never shown as missed. */
+  /** Hayd Days, past and present. Those days are left blank, never shown as missed. */
   restSpans: readonly RestSpan[];
   isPremium?: boolean;
   onOpenPaywall?: (reason: 'insights') => void;

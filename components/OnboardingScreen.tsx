@@ -75,7 +75,7 @@ const ROUTINE_KEY = '@GrowPray:onboardingRoutine';
 const SOURCE_KEY = '@GrowPray:onboardingSource';
 const SUPPORT_KEY = '@GrowPray:onboardingSupportStyle';
 // 'female' | 'male'. The one onboarding answer the app reads afterwards: it
-// decides whether Period Mode is offered (App.tsx reads the same key). Like
+// decides whether Hayd Days is offered (App.tsx reads the same key). Like
 // every answer here it stays on the phone and is never sent to analytics.
 const GENDER_KEY = '@GrowPray:gender';
 // The planted niyyah: { goalId, text, name, plantedAt }
@@ -142,7 +142,7 @@ type InsightCard = {
   body: string;
   icon: IconName;
   bullets?: string[];
-  /** 'period' swaps the gold medallion for Period Mode's moon and moonlight accents. */
+  /** 'period' swaps the gold medallion for Hayd Days' moon and moonlight accents. */
   variant?: 'period';
 };
 
@@ -229,7 +229,7 @@ const STEPS: Step[] = [
   { kind: 'nameInput', title: 'What should we call you?', body: 'Your name appears in one place that matters - your intention.', cta: 'Next', placeholder: 'Your name' },
 
   // 7 - Brother or sister. Sits with the name because both are "about you",
-  //     and a sister's answer is followed by the Period Mode card (the third
+  //     and a sister's answer is followed by the Hayd Days card (the third
   //     insight card) before the flow carries on to the niyyah. A brother goes
   //     straight on and never sees it.
   {
@@ -297,7 +297,7 @@ const STEPS: Step[] = [
 const TOTAL_STEPS = STEPS.length;
 // Empathy select steps that produce an insight card (indices 2 and 5)
 // Steps that can be followed by an insight card (indices 2, 5 and 7). The
-// third is the Period Mode card, which only a sister sees.
+// third is the Hayd Days card, which only a sister sees.
 const GENDER_STEP_INDEX = 7;
 const INSIGHT_STEP_INDICES = [2, 5, GENDER_STEP_INDEX];
 
@@ -579,7 +579,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   const isInsightShowing = Boolean(insightCard);
   const currentStepKind = currentStep?.kind ?? 'unknown';
   useEffect(() => {
-    // The Period Mode card is only ever shown to a sister, so reporting that it
+    // The Hayd Days card is only ever shown to a sister, so reporting that it
     // was viewed would report her answer. It is the one screen left out.
     if (isInsightShowing && step === GENDER_STEP_INDEX) return;
     track('onboarding_step_viewed', {
@@ -618,7 +618,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   if (!currentStep) return null;
 
   // Visual position accounts for insight cards already passed + whether one is showing now
-  // The Period Mode card only exists for a sister, so it only counts towards
+  // The Hayd Days card only exists for a sister, so it only counts towards
   // the progress bar for her: 18 steps + 2 insight cards, or + 3.
   const isSister = singleSelections[GENDER_KEY] === 'female';
   const countedInsights = INSIGHT_STEP_INDICES.filter(i => i !== GENDER_STEP_INDEX || isSister);
@@ -721,14 +721,14 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
   };
 
   const buildInsightForStep = (targetStep: Step): InsightCard | null => {
-    // ── Brother or sister -> Period Mode, for sisters only ───────────────────
+    // ── Brother or sister -> Hayd Days, for sisters only ───────────────────
     if (targetStep.kind === 'singleSelect' && targetStep.key === GENDER_KEY) {
       if (singleSelections[GENDER_KEY] !== 'female') return null;
       return {
         variant: 'period',
         icon: 'moon-waning-crescent',
         title: "For the days you're not praying.",
-        body: 'Grow Pray has Period Mode. Switch it on when your period starts and nothing you have built is touched while you rest.',
+        body: 'Grow Pray has Hayd Days. Turn them on when your period starts and nothing you have built is touched while you rest.',
         bullets: [
           'Your streaks are held exactly where they are',
           'Prayer reminders go quiet',
@@ -1061,7 +1061,7 @@ export function OnboardingScreen({ onComplete, onMadhabChange, onPurchaseMonthly
       return (
         <View style={[styles.insightCardNew, insightCard.variant === 'period' && styles.periodCard]}>
           {insightCard.variant === 'period' ? (
-            // Period Mode's own emblem - the same moon as the sheet and banner
+            // Hayd Days' own emblem - the same moon as the sheet and banner
             // she will meet later, so the feature is recognisable on sight.
             <View style={[styles.insightHero, styles.periodHero]}>
               <PeriodMoon size={150} />
@@ -2077,7 +2077,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(217,167,95,0.18)',
     overflow: 'hidden',
   },
-  // Period Mode card: moonlight in place of gold.
+  // Hayd Days card: moonlight in place of gold.
   periodCard: { borderColor: 'rgba(147,165,220,0.24)' },
   periodHero: {
     borderBottomColor: 'rgba(147,165,220,0.16)',
