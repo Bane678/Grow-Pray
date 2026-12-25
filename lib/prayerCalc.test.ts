@@ -16,6 +16,7 @@
 //   5. Timezone correctness - manual city in another zone gets ITS day, not ours
 //   6. Staleness guard      - the regression test for the 2026-07 stale-cache bug
 //   7. Golden references    - pinned values, so a library bump can't silently move
+//   8. The sun itself       - every time checked against an independent sun formula
 //
 // A failure here means a user somewhere would be given a wrong prayer time.
 
@@ -33,6 +34,7 @@ import {
     nextPrayerFrom,
     adhanDateFor,
     getMethodKeyForCountry,
+    PRAYER_METHODS,
     type Madhab,
     type PrayerMethodKey,
     type Timings,
@@ -104,7 +106,7 @@ function* daysOfYear(year: number): Generator<Date> {
 }
 
 function methodFor(city: City): PrayerMethodKey {
-    return getMethodKeyForCountry(city.cc);
+    return getMethodKeyForCountry(city.cc, city.lat);
 }
 
 function computeFor(city: City, now: Date, madhab: Madhab = 'standard') {
@@ -218,10 +220,10 @@ test('the reliable-latitude threshold is not set higher than adhan can actually 
 
 test('high-latitude wall-clock times may wrap past midnight, and that is expected', () => {
     // Documents the behaviour the ordering test above deliberately tolerates, so
-    // nobody "fixes" it back into a wall-clock comparison. Reykjavik in June has
-    // Maghrib at 00:00-00:05 the following calendar day.
+    // nobody "fixes" it back into a wall-clock comparison. Around the solstice
+    // the sun sets in Reykjavik a few minutes after midnight.
     const reykjavik = CITIES.find(c => c.name === 'Reykjavik')!;
-    const { timings, instants } = computeFor(reykjavik, new Date(Date.UTC(2024, 5, 12, 12)));
+    const { timings, instants } = computeFor(reykjavik, new Date(Date.UTC(2024, 5, 21, 12)));
     assert.ok(timeToMinutes(timings.Maghrib) < timeToMinutes(timings.Asr),
         'wall-clock Maghrib appears "before" Asr because it wrapped past midnight');
     assert.ok(instants.Maghrib.getTime() > instants.Asr.getTime(),
@@ -244,6 +246,10 @@ test('prayer instants advance by almost exactly 24h each day, everywhere, all ye
                 const key = localDayKey(day, city.tz);
                 if (prev !== null) {
                     const deltaMin = (t - prev) / 60000;
+                    // Saudi Isha really does move by half an hour as Ramadan starts and ends.
+                    if (city.cc === 'SA' && prayer === 'Isha' && ['2026-02-18', '2026-03-20'].includes(key)) {
+                        prev = t; prevKey = key; continue;
+                    }
                     assert.ok(Math.abs(deltaMin - 1440) <= 15,
                         `${city.name} ${prayer}: ${prevKey} → ${key} advanced ` +
                         `${deltaMin.toFixed(1)} min, expected ~1440`);
@@ -602,6 +608,126 @@ test('golden: pinned reference times must not drift silently', () => {
     }
 });
 
+// ─── 9. The sun itself ──────────────────────────────────────────────────────────
+//
+// Independent truth. Nothing below comes from adhan or from a mosque's timetable:
+// it is the Astronomical Almanac's low-precision formula for where the sun is,
+// good to about a hundredth of a degree.
+
+/** Degrees the sun is below the horizon, and minutes since its highest point. */
+function sunAt(date: Date, lat: number, lng: number): { below: number; pastNoon: number } {
+    const rad = Math.PI / 180;
+    const n = date.getTime() / 86400000 + 2440587.5 - 2451545;
+    const g = (357.529 + 0.98560028 * n) * rad;
+    const lambda = (280.459 + 0.98564736 * n + 1.915 * Math.sin(g) + 0.02 * Math.sin(2 * g)) * rad;
+    const tilt = (23.439 - 3.6e-7 * n) * rad;
+    const rightAscension = Math.atan2(Math.cos(tilt) * Math.sin(lambda), Math.cos(lambda)) / rad;
+    const declination = Math.asin(Math.sin(tilt) * Math.sin(lambda));
+    const turned = 280.46061837 + 360.98564736629 * n + lng - rightAscension;
+    const hourAngle = (((turned + 180) % 360) + 360) % 360 - 180;
+    const height = Math.asin(Math.sin(lat * rad) * Math.sin(declination)
+        + Math.cos(lat * rad) * Math.cos(declination) * Math.cos(hourAngle * rad));
+    return { below: -height / rad, pastNoon: hourAngle * 4 };
+}
+
+const SUN_PLACES: City[] = [
+    ...CITIES.filter(c => !c.polar),
+    { name: 'Dublin',       lat: 53.3498, lng: -6.2603,   tz: 'Europe/Dublin',    cc: 'IE' },
+    { name: 'Inverness',    lat: 57.4778, lng: -4.2247,   tz: 'Europe/London',    cc: 'GB' },
+    { name: 'Rome',         lat: 41.9028, lng: 12.4964,   tz: 'Europe/Rome',      cc: 'IT' },
+    { name: 'Sarajevo',     lat: 43.8563, lng: 18.4131,   tz: 'Europe/Sarajevo',  cc: 'BA' },
+    { name: 'Edmonton',     lat: 53.5461, lng: -113.4937, tz: 'America/Edmonton', cc: 'CA' },
+    { name: 'Astana',       lat: 51.1694, lng: 71.4491,   tz: 'Asia/Almaty',      cc: 'KZ' },
+    { name: 'Tashkent',     lat: 41.2995, lng: 69.2401,   tz: 'Asia/Tashkent',    cc: 'UZ' },
+    { name: 'Tunis',        lat: 36.8065, lng: 10.1815,   tz: 'Africa/Tunis',     cc: 'TN' },
+    { name: 'Amman',        lat: 31.9539, lng: 35.9106,   tz: 'Asia/Amman',       cc: 'JO' },
+    { name: 'Tehran',       lat: 35.6892, lng: 51.3890,   tz: 'Asia/Tehran',      cc: 'IR' },
+    { name: 'Kuwait City',  lat: 29.3759, lng: 47.9774,   tz: 'Asia/Kuwait',      cc: 'KW' },
+    { name: 'Doha',         lat: 25.2854, lng: 51.5310,   tz: 'Asia/Qatar',       cc: 'QA' },
+    { name: 'Muscat',       lat: 23.5880, lng: 58.3829,   tz: 'Asia/Muscat',      cc: 'OM' },
+];
+
+test('every prayer time puts the sun where the method says it should be', () => {
+    // Times are shown to the minute (rounded up in Singapore), and near the equator
+    // the sun moves a quarter of a degree in that time.
+    const ANGLE = 0.3;
+    const wrong: string[] = [];
+    let realAngle = 0, summerRule = 0;
+    for (const city of SUN_PLACES) {
+        const key = methodFor(city);
+        const method = PRAYER_METHODS[key];
+        // These methods publish a few minutes' safety margin of their own.
+        const ownMargins = ['TURKEY', 'DUBAI', 'UK'].includes(key);
+        const setIsha = ['UMM_AL_QURA', 'QATAR'].includes(key);   // minutes after Maghrib
+        const days = [...daysOfYear(2027)].map(day => computeFor(city, day).instants);
+        days.forEach((i, n) => {
+            const at = (t: Date) => sunAt(t, city.lat, city.lng);
+            const say = (what: string) => wrong.push(`${city.name} day ${n + 1}: ${what}`);
+            const noon = at(i.Dhuhr).pastNoon;
+            if (noon < -0.7 || noon > (ownMargins ? 6 : 2.2)) say(`Dhuhr ${noon.toFixed(1)} min from the sun's highest point`);
+            if (!ownMargins) {
+                for (const p of ['Sunrise', 'Maghrib'] as const) {
+                    const { below } = at(i[p]);
+                    if (Math.abs(below - 0.833) > ANGLE) say(`${p} with the sun ${below.toFixed(2)}° down`);
+                }
+            }
+            if (key === 'UK' || n === 0 || n === days.length - 1) return;   // UK has its own seasonal formula
+            const night = (from: Date, to: Date) => to.getTime() - from.getTime();
+            const twilight = (name: string, t: Date, angle: number, share: number) => {
+                const { below } = at(t);
+                if (Math.abs(below - angle) <= ANGLE) { realAngle++; return; }
+                // Otherwise it must be a northern night, the sun not yet that low, and
+                // the time exactly the standard angle/60 share of the night.
+                if (Math.abs(city.lat) > 48 && below < angle && Math.abs(share - angle / 60) < 0.012) { summerRule++; return; }
+                say(`${name} with the sun ${below.toFixed(2)}° down, not ${angle}°`);
+            };
+            twilight('Fajr', i.Fajr, -method.fajrAngle,
+                night(i.Fajr, i.Sunrise) / night(days[n].Maghrib, days[n + 1].Sunrise));
+            if (!setIsha) twilight('Isha', i.Isha, -method.ishaAngle,
+                night(i.Maghrib, i.Isha) / night(days[n].Maghrib, days[n + 1].Sunrise));
+        });
+    }
+    assert.deepEqual(wrong.slice(0, 12), [], `${wrong.length} times are not where the sun is`);
+    assert.ok(realAngle > summerRule * 5, `the summer rule is used too often: ${summerRule} against ${realAngle}`);
+});
+
+test('the northern summer rule is only for summer', () => {
+    // Fajr and Isha must come from the sun's real angle from October to March,
+    // in every northern place that does not use the Moonsighting formula.
+    for (const city of SUN_PLACES.filter(c => c.lat > 48 && c.lat < 61 && methodFor(c) !== 'UK')) {
+        const method = PRAYER_METHODS[methodFor(city)];
+        for (const day of daysOfYear(2027)) {
+            const month = day.getUTCMonth() + 1;
+            if (month >= 4 && month <= 9) continue;
+            const { instants, dayKey } = computeFor(city, day);
+            for (const [name, angle] of [['Fajr', -method.fajrAngle], ['Isha', -method.ishaAngle]] as const) {
+                const { below } = sunAt(instants[name], city.lat, city.lng);
+                assert.ok(Math.abs(below - angle) <= 0.3, `${city.name} ${dayKey}: ${name} at ${below.toFixed(2)}°, not ${angle}°`);
+            }
+        }
+    }
+});
+
+test('Isha always comes before the next Fajr, even on the shortest nights', () => {
+    for (const city of SUN_PLACES.filter(c => c.lat > 48)) {
+        let lastIsha = 0;
+        for (const day of daysOfYear(2027)) {
+            const { instants, dayKey } = computeFor(city, day);
+            assert.ok(instants.Fajr.getTime() > lastIsha, `${city.name} ${dayKey}: Fajr is before the last Isha`);
+            lastIsha = instants.Isha.getTime();
+        }
+    }
+});
+
+test('Saudi Isha is two hours after Maghrib in Ramadan, 90 minutes otherwise', () => {
+    const gap = (date: string) => {
+        const { instants } = computePrayerDay({ lat: 21.3891, lng: 39.8579, methodKey: 'UMM_AL_QURA',
+            madhab: 'standard', timezone: 'Asia/Riyadh', now: new Date(`${date}T10:00:00Z`) });
+        return Math.round((instants.Isha.getTime() - instants.Maghrib.getTime()) / 60000);
+    };
+    assert.deepEqual(['2027-02-07', '2027-02-08', '2027-03-08', '2027-03-09'].map(gap), [90, 120, 120, 90]);
+});
+
 test('hanafi Asr is always later than standard Asr', () => {
     for (const city of CITIES.filter(c => !c.polar)) {
         for (const day of daysOfYear(2026)) {
@@ -629,4 +755,9 @@ test('country → method mapping covers the app\'s target markets', () => {
     assert.equal(getMethodKeyForCountry('TR'), 'TURKEY');
     assert.equal(getMethodKeyForCountry('EG'), 'EGYPT');
     assert.equal(getMethodKeyForCountry('ZZ'), 'MWL', 'unknown country falls back to MWL');
+    for (const cc of ['FR', 'DE', 'IE', 'SE', 'IR']) assert.equal(getMethodKeyForCountry(cc, 53), 'MWL');
+    assert.equal(getMethodKeyForCountry('GB', 55.86), 'SCOTLAND');
+    assert.equal(getMethodKeyForCountry('GB', 54.6), 'UK');
+    assert.equal(getMethodKeyForCountry('QA'), 'QATAR');
+    assert.equal(getMethodKeyForCountry('MY'), 'MALAYSIA');
 });

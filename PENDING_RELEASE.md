@@ -148,6 +148,8 @@ spare iPhone, or be sure you are happy to lose the garden first.
 - [ ] Settings, I am a, Sister: the row, the page and its button all say Hayd Days, not Period Mode.
 - [ ] By day and by night, "until Asr" under the countdown and all five prayer times are easy to read.
 - [ ] Mark a prayer with a 1.25x bonus. The little box says "5 × 1.25", not 1.3.
+- [ ] Prayer times in England, Wales and Northern Ireland are the same as before. They are worked out from the sun, so a mosque's own timetable can differ by some minutes.
+- [ ] Settings, Location, choose Glasgow: in winter Fajr is about half an hour earlier and Isha about 40 minutes later than in build 32.
 
 ### New since build 30: turning the garden, sounds and new art
 

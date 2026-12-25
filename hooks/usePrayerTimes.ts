@@ -63,18 +63,20 @@ const LAST_METHOD_KEY = '@GrowPray:lastAutoMethod';
 
 const deviceTimezone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-async function rememberMethod(methodKey: PrayerMethodKey): Promise<void> {
+async function rememberMethod(countryCode: string, methodKey: PrayerMethodKey): Promise<void> {
     try {
-        await AsyncStorage.setItem(LAST_METHOD_KEY, JSON.stringify({ methodKey, timezone: deviceTimezone() }));
+        await AsyncStorage.setItem(LAST_METHOD_KEY, JSON.stringify({ countryCode, methodKey, timezone: deviceTimezone() }));
     } catch { /* best-effort */ }
 }
 
-async function recallMethod(): Promise<PrayerMethodKey | null> {
+async function recallMethod(lat: number): Promise<PrayerMethodKey | null> {
     try {
         const saved = JSON.parse((await AsyncStorage.getItem(LAST_METHOD_KEY)) ?? 'null');
-        return saved && saved.timezone === deviceTimezone() && saved.methodKey in PRAYER_METHODS
-            ? (saved.methodKey as PrayerMethodKey)
-            : null;
+        if (!saved || saved.timezone !== deviceTimezone()) return null;
+        // The country, not the method, so an update that corrects a country's
+        // method takes effect offline too. Versions before 1.0.1 saved only the method.
+        if (typeof saved.countryCode === 'string') return getMethodKeyForCountry(saved.countryCode, lat);
+        return saved.methodKey in PRAYER_METHODS ? (saved.methodKey as PrayerMethodKey) : null;
     } catch {
         return null;
     }
@@ -169,7 +171,7 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
             if (manualCoords) {
                 if (token.alive) setLocationError(null);
                 const autoKey = manualCoords.countryCode
-                    ? getMethodKeyForCountry(manualCoords.countryCode)
+                    ? getMethodKeyForCountry(manualCoords.countryCode, manualCoords.lat)
                     : 'MWL';
                 if (token.alive) setDetectedMethodKey(autoKey);
                 applyLocation({
@@ -210,14 +212,14 @@ export function usePrayerTimes(config: PrayerTimesConfig = { madhab: 'standard',
             try {
                 const geocode = await Location.reverseGeocodeAsync({ latitude, longitude });
                 if (geocode.length > 0 && geocode[0].isoCountryCode) {
-                    autoKey = getMethodKeyForCountry(geocode[0].isoCountryCode);
-                    rememberMethod(autoKey);
+                    autoKey = getMethodKeyForCountry(geocode[0].isoCountryCode, latitude);
+                    rememberMethod(geocode[0].isoCountryCode, autoKey);
                 }
             } catch {
                 // Reverse geocode is best-effort.
             }
             // Last method used here, then MWL as a safe default.
-            if (!autoKey) autoKey = (await recallMethod()) ?? 'MWL';
+            if (!autoKey) autoKey = (await recallMethod(latitude)) ?? 'MWL';
             if (!token.alive) return;
             setDetectedMethodKey(autoKey);
 

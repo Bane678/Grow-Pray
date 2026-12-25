@@ -20,6 +20,7 @@ import {
     Madhab as AdhanMadhab,
     HighLatitudeRule,
     PolarCircleResolution,
+    Rounding,
 } from 'adhan';
 
 export type Timings = {
@@ -99,16 +100,31 @@ export const PRAYER_METHODS: Record<string, PrayerMethod> = {
         aladhanMethod: 13,
     },
     UK: {
-        // Moonsighting Committee Worldwide method, recommended for UK & North America.
-        // Uses 18° Fajr/Isha angles with seasonal adjustments and automatically
-        // applies the 1/7th of night rule above 55° latitude (covers all of Scotland).
-        // Computed on-device by the adhan library - no API call needed.
+        // Moonsighting Committee Worldwide method, used for England, Wales and
+        // Northern Ireland. Starts from 18° and applies its own seasonal formula.
         name: 'Moonsighting Committee (UK)',
         fajrAngle: -18,
         ishaAngle: -18,
         aladhanMethod: 3,
         highLatitude: true,
     },
+    // Sun angles for countries that use their own. Scotland uses the plain 18°.
+    SCOTLAND: { name: 'Scotland (18° sun angle)', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 99, highLatitude: true },
+    BOSNIA: { name: 'Bosnia (Vaktija)', fajrAngle: -18, ishaAngle: -16, aladhanMethod: 99 },
+    RUSSIA: { name: 'Russia', fajrAngle: -18, ishaAngle: -15, aladhanMethod: 99 },
+    KAZAKHSTAN: { name: 'Kazakhstan (Muftiyat)', fajrAngle: -15, ishaAngle: -15, aladhanMethod: 99 },
+    UZBEKISTAN: { name: 'Uzbekistan', fajrAngle: -15.5, ishaAngle: -15, aladhanMethod: 99 },
+    MALAYSIA: { name: 'Malaysia (JAKIM)', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 99 },
+    SINGAPORE: { name: 'Singapore (MUIS)', fajrAngle: -20, ishaAngle: -18, aladhanMethod: 11 },
+    INDONESIA: { name: 'Indonesia (Kemenag)', fajrAngle: -20, ishaAngle: -18, aladhanMethod: 20 },
+    MOROCCO: { name: 'Morocco (Habous)', fajrAngle: -19, ishaAngle: -17, aladhanMethod: 21 },
+    TUNISIA: { name: 'Tunisia', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 18 },
+    JORDAN: { name: 'Jordan (Awqaf)', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 23 },
+    KUWAIT: { name: 'Kuwait', fajrAngle: -18, ishaAngle: -17.5, aladhanMethod: 9 },
+    // Isha is 90 minutes after Maghrib rather than an angle; same for Bahrain.
+    QATAR: { name: 'Qatar', fajrAngle: -18, ishaAngle: -19, aladhanMethod: 10 },
+    OMAN: { name: 'Oman', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 99 },
+    SOUTH_AFRICA: { name: 'South Africa', fajrAngle: -18, ishaAngle: -18, aladhanMethod: 99 },
 };
 
 export type PrayerMethodKey = keyof typeof PRAYER_METHODS;
@@ -123,30 +139,52 @@ export const DEFAULT_PRAYER_OFFSETS: PrayerOffsets = {
     Fajr: 0, Dhuhr: 0, Asr: 0, Maghrib: 0, Isha: 0,
 };
 
-// Map country codes → default calculation method key
-export function getMethodKeyForCountry(countryCode: string): PrayerMethodKey {
+/**
+ * From here north the Moonsighting method stops using the sun and gives Fajr and
+ * Isha a fixed seventh of the night all year, even in winter when 18° is reached.
+ * Scotland uses the 18° angle itself instead.
+ */
+const SCOTLAND_FROM_LATITUDE = 55;
+/** Above this, 18° twilight never ends for part of the summer. */
+const NORTHERN_LATITUDE = 48;
+
+/**
+ * Country (and, where it matters, latitude) → default calculation method.
+ *
+ * The method decides how far below the horizon the sun is at Fajr and Isha. The
+ * times themselves are always worked out from the sun, never copied from or
+ * fitted to a mosque's timetable.
+ */
+export function getMethodKeyForCountry(countryCode: string, lat?: number): PrayerMethodKey {
     const cc = countryCode.toUpperCase();
 
-    // High-latitude countries: standard 18° Fajr/Isha angles are unreachable in
-    // summer (sun stays above ~12° below horizon). Use the Moonsighting method.
-    if (['GB', 'IE', 'IS', 'NO', 'SE', 'FI'].includes(cc)) return 'UK';
+    if (cc === 'GB') return lat !== undefined && lat >= SCOTLAND_FROM_LATITUDE ? 'SCOTLAND' : 'UK';
+    if (['BA', 'HR', 'SI'].includes(cc)) return 'BOSNIA';
+    if (cc === 'RU') return 'RUSSIA';
 
-    if (['FR', 'DE', 'NL', 'BE', 'AT', 'CH', 'IT', 'ES', 'PT',
-         'DK', 'PL', 'CZ', 'HU', 'RO', 'BG', 'HR',
-         'SK', 'SI', 'GR', 'BA', 'RS', 'ME', 'MK', 'AL', 'XK', 'LU', 'LT',
-         'LV', 'EE'].includes(cc)) return 'MWL';
     if (['US', 'CA', 'MX'].includes(cc)) return 'ISNA';
     if (['SA', 'YE'].includes(cc)) return 'UMM_AL_QURA';
-    if (['AE', 'OM', 'BH', 'QA', 'KW'].includes(cc)) return 'DUBAI';
+    if (cc === 'AE') return 'DUBAI';
+    if (cc === 'KW') return 'KUWAIT';
+    if (['QA', 'BH'].includes(cc)) return 'QATAR';
+    if (cc === 'OM') return 'OMAN';
+    if (cc === 'JO') return 'JORDAN';
     if (['EG', 'LY', 'SD'].includes(cc)) return 'EGYPT';
-    if (['PK', 'IN', 'BD', 'AF', 'LK', 'NP'].includes(cc)) return 'KARACHI';
-    if (['TR', 'AZ', 'KZ', 'UZ', 'TM', 'KG', 'TJ'].includes(cc)) return 'TURKEY';
-    if (['MY', 'ID', 'SG', 'BN', 'PH', 'TH'].includes(cc)) return 'MWL';
-    if (['MA', 'DZ', 'TN'].includes(cc)) return 'MWL';
-    if (['IQ', 'JO', 'PS', 'LB', 'SY'].includes(cc)) return 'MWL';
+    if (cc === 'MA') return 'MOROCCO';
+    if (cc === 'TN') return 'TUNISIA';
+    if (cc === 'ZA') return 'SOUTH_AFRICA';
     if (['SO', 'DJ', 'KM', 'MR', 'NG', 'GH', 'SN', 'ML', 'NE', 'CM',
          'KE', 'TZ', 'UG', 'ET'].includes(cc)) return 'EGYPT';
-    if (['AU', 'NZ'].includes(cc)) return 'MWL';
+
+    if (['PK', 'IN', 'BD', 'AF', 'LK', 'NP'].includes(cc)) return 'KARACHI';
+    if (cc === 'KZ') return 'KAZAKHSTAN';
+    if (cc === 'UZ') return 'UZBEKISTAN';
+    if (['TR', 'AZ', 'TM', 'KG', 'TJ'].includes(cc)) return 'TURKEY';
+    if (cc === 'MY') return 'MALAYSIA';
+    if (['SG', 'BN'].includes(cc)) return 'SINGAPORE';
+    if (cc === 'ID') return 'INDONESIA';
+
+    // Everywhere else, including the rest of Europe.
     return 'MWL';
 }
 
@@ -258,24 +296,77 @@ export function timeToMinutes(hhmm: string): number {
 
 // ─── Core computation ───────────────────────────────────────────────────────────
 
-export function getAdhanParams(key: PrayerMethodKey, coordinates: Coordinates): CalculationParameters {
+/**
+ * Fajr and Isha sun angles for methods adhan has no preset for. Like every
+ * standard method, Dhuhr is a minute after the sun's highest point, so it can
+ * never be shown while the sun is still at it. Nothing else is nudged.
+ */
+const SUN_ANGLES: Partial<Record<string, [fajr: number, isha: number]>> = {
+    SCOTLAND: [18, 18],
+    BOSNIA: [18, 16],
+    RUSSIA: [18, 15],
+    KAZAKHSTAN: [15, 15],
+    UZBEKISTAN: [15.5, 15],
+    MALAYSIA: [18, 18],
+    INDONESIA: [20, 18],
+    MOROCCO: [19, 17],
+    TUNISIA: [18, 18],
+    JORDAN: [18, 18],
+    OMAN: [18, 18],
+    SOUTH_AFRICA: [18, 18],
+};
+
+/**
+ * Umm al-Qura's Ramadan, first day up to but not including 1 Shawwal. In these
+ * weeks Saudi Arabia calls Isha two hours after Maghrib instead of 90 minutes.
+ */
+const RAMADAN: [string, string][] = [
+    ['2026-02-18', '2026-03-20'], ['2027-02-08', '2027-03-09'], ['2028-01-28', '2028-02-26'],
+    ['2029-01-16', '2029-02-14'], ['2030-01-05', '2030-02-04'], ['2030-12-26', '2031-01-24'],
+    ['2031-12-16', '2032-01-14'], ['2032-12-04', '2033-01-03'], ['2033-11-23', '2033-12-23'],
+    ['2034-11-12', '2034-12-12'], ['2035-11-01', '2035-12-01'], ['2036-10-21', '2036-11-19'],
+];
+
+function isRamadan(date: Date): boolean {
+    const key = localDayKey(date);
+    return RAMADAN.some(([first, after]) => key >= first && key < after);
+}
+
+export function getAdhanParams(key: PrayerMethodKey, coordinates: Coordinates, date: Date): CalculationParameters {
     let params: CalculationParameters;
-    switch (key) {
+    const angles = SUN_ANGLES[key];
+    if (angles) {
+        params = new CalculationParameters('Other', angles[0], angles[1]);
+        params.methodAdjustments.dhuhr = 1;
+    } else switch (key) {
         case 'UK':          params = CalculationMethod.MoonsightingCommittee(); break;
         case 'ISNA':        params = CalculationMethod.NorthAmerica(); break;
         case 'EGYPT':       params = CalculationMethod.Egyptian(); break;
-        case 'UMM_AL_QURA': params = CalculationMethod.UmmAlQura(); break;
+        case 'UMM_AL_QURA':
+            params = CalculationMethod.UmmAlQura();
+            if (isRamadan(date)) params.ishaInterval = 120;
+            break;
         case 'KARACHI':     params = CalculationMethod.Karachi(); break;
         case 'DUBAI':       params = CalculationMethod.Dubai(); break;
+        case 'KUWAIT':      params = CalculationMethod.Kuwait(); break;
+        case 'QATAR':       params = CalculationMethod.Qatar(); break;
         case 'TURKEY':      params = CalculationMethod.Turkey(); break;
+        case 'SINGAPORE':
+            params = CalculationMethod.Singapore();
+            params.rounding = Rounding.Up;
+            break;
         case 'MWL':
         default:            params = CalculationMethod.MuslimWorldLeague(); break;
     }
-    // adhan's own recommendation for the latitude. Measured behaviour (see the
-    // suite): it returns MiddleOfTheNight below ~48° and SeventhOfTheNight at every
-    // latitude above it - it does NOT switch to TwilightAngle higher up, whatever
-    // its docs imply. Verified across 45/50/55/60/64/69/78°.
-    params.highLatitudeRule = HighLatitudeRule.recommended(coordinates);
+    // Northern summers, when the sun never gets low enough for the angle. The
+    // angle-based rule lets Fajr and Isha take at most angle/60 of the night (18°
+    // is three tenths), so the real sun angle is used on every night it fits.
+    // adhan's own recommendation above 48° is a seventh of the night, which cuts
+    // the real angle short for about half the year. The Moonsighting method ignores
+    // this and uses its own formula.
+    params.highLatitudeRule = Math.abs(coordinates.latitude) > NORTHERN_LATITUDE
+        ? HighLatitudeRule.TwilightAngle
+        : HighLatitudeRule.MiddleOfTheNight;
     // If sunrise/sunset are undefined (polar circles) use the nearest sane day.
     params.polarCircleResolution = PolarCircleResolution.AqrabYaum;
     return params;
@@ -402,14 +493,17 @@ function computeCalendarDay(
     const approximatedFromLatitude = beyondReliable ? calcLat : null;
 
     const coordinates = new Coordinates(calcLat, lng);
-    const params = getAdhanParams(methodKey, coordinates);
-    params.madhab = madhab === 'hanafi' ? AdhanMadhab.Hanafi : AdhanMadhab.Shafi;
+    const timesOn = (date: Date) => {
+        const params = getAdhanParams(methodKey, coordinates, date);
+        params.madhab = madhab === 'hanafi' ? AdhanMadhab.Hanafi : AdhanMadhab.Shafi;
+        return new PrayerTimes(coordinates, date, params);
+    };
 
     const today = adhanDateFor(year, month, day);
     const tomorrow = adhanDateFor(year, month, day + 1);
 
-    const pt = new PrayerTimes(coordinates, today, params);
-    const ptTomorrow = new PrayerTimes(coordinates, tomorrow, params);
+    const pt = timesOn(today);
+    const ptTomorrow = timesOn(tomorrow);
 
     const fmt = (d: Date | undefined) => dateToHHMM(d, timezone);
     const timings: Timings = {
