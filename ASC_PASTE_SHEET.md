@@ -84,61 +84,62 @@ If the group doesn't exist: **Subscriptions → Create** → Group name `Grow Pr
 ## Pricing & Availability
 - Price: **Free** (the app is free; revenue is via IAP/subscription).
 
-## Version 1.0 — Promotional Text
+## Version 1.0.1 — Promotional Text
 ```
-See local prayer times, log your salah and watch a garden grow. No account or ads. Start free on iPhone.
+Mark each salah and watch your garden grow. Now with a new look, new sounds, and more accurate Fajr and Isha times in many countries. No ads. No account.
 ```
 
-## Version 1.0 — Description
+## Version 1.0.1 — Description
 ```
-Grow Pray shows your local prayer times, lets you log each salah, and grows a pixel-art garden as you keep going.
+Grow a garden through prayer.
 
-🌿 PRAYER TRACKING
-• Log all 5 daily prayers (Fajr, Dhuhr, Asr, Maghrib, Isha)
-• Prayer times for where you are, calculated on your iPhone
+Mark each salah and your garden grows with you. Miss a few days and it starts to decay, until your prayers bring it back.
+
+PRAYER TIMES AND REMINDERS
+• Fajr, Dhuhr, Asr, Maghrib and Isha for where you are
+• Worked out from the sun's position, using the calculation method for your country
 • Standard or Hanafi Asr
-• Reminders when a prayer begins and before its time ends
+• A reminder when each prayer begins, and another before its time ends
 
-🌳 GROW YOUR GARDEN
-• Start with a 5×5 garden and expand it as you keep praying
-• Earn XP and coins for every prayer you log on time
-• Plant trees from the Garden Shop
-• Watch each tree grow through 4 stages
+YOUR GARDEN
+• Start with one sapling and bare earth
+• Earn XP and coins for every prayer you mark on time
+• Choose trees and watch each one grow through 4 stages
+• A sky that follows your day, from sunrise to a night full of stars
 
-🔥 STREAKS & CHALLENGES
-• A separate streak for each of the 5 prayers
-• Daily and weekly challenges that earn coins
-• An XP multiplier that builds with each run of complete days
-• Coin bonuses at 7, 30 and 100 day streaks
-• Streak freezes, used automatically if you miss a prayer
-• Hayd Days for sisters: streaks held, reminders paused, garden kept
+STREAKS
+• A separate streak for each of the five prayers
+• A calendar that turns greener with every prayer
+• Streak freezes for the days you slip
+• Daily and weekly challenges
+• Hayd Days for sisters on their period: streaks held, reminders paused, garden safe
 
-🧭 WORSHIP TOOLS
-• Qibla compass
+QUR'AN, DUAS AND DHIKR
 • The full Qur'an in Arabic and English
 • Selected hadith from Imam al-Nawawi's Forty
-• Digital tasbih counter for your dhikr
-• Duas and adhkar: after salah, morning, evening, before sleep, and travel
-• A daily ayah or hadith to reflect on
+• Duas and adhkar for morning, evening, after salah, before sleep and travel
+• A tasbih counter and a Qibla compass
 
-💎 PREMIUM (OPTIONAL)
+PRIVATE BY DESIGN
+• No ads and no account
+• Your prayer history stays on your iPhone and in your own iPhone backup
+
+PREMIUM (OPTIONAL)
 • A garden up to 21×21 (free gardens go up to 7×7)
 • Golden and Cedar trees
 • 3 streak freezes every month
 • Prayer insights and trends
-• Save verses and add your own notes
+• Saved verses with your own notes
 • Custom dhikr targets and dhikr streaks
-• Two-week free trial on both the monthly and yearly plans
-
-No account. No ads. Your prayer history is stored on your iPhone.
+• Two-week free trial on the monthly and yearly plans
 ```
 
-## Version 1.0 — Keywords
+## Version 1.0.1 — Keywords
 ```
-muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habit,streak
+muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habit,streak,hayd
 ```
 
-## Version 1.0 — Support URL & Marketing URL
+## Version 1.0.1 — Support URL & Marketing URL
 | Field | Value |
 |---|---|
 | Support URL | `https://growpray.com/support.html` |
@@ -146,15 +147,25 @@ muslim,islam,namaz,fajr,qibla,quran,dhikr,tasbih,dua,adhkar,hadith,reminder,habi
 
 ## Version 1.0.1 — What's New in This Version
 ```
-• New: Hayd Days. Sisters can pause for their period. Streaks are held, prayer reminders stop until the days end, and your garden does not fade.
-• New: log a prayer you made up later.
-• New day and night skies for your garden.
-• Four more hadith in the Hadith tab.
-• A simpler Settings page.
-• Isha logged after midnight now counts for the right day, and your day starts again at Fajr.
-• Changing city no longer clears the prayers you have logged.
-• Streak freezes now protect your XP bonus too.
-• Prayer times are steadier when you are offline.
+Our biggest update yet.
+
+YOUR GARDEN
+• New art for every tree, the ground and the sky, by day and by night.
+• Your garden now needs you. Go more than a day without marking a prayer and it starts to decay from the outside in. Every prayer brings some of it back.
+• Turn your garden with two fingers.
+• New sounds, which you can switch off in Settings.
+
+PRAYER TIMES
+• More accurate Fajr and Isha in many places, including Scotland, Ireland, northern Europe, western Canada, Kazakhstan and Indonesia. Your times may change.
+• Isha marked after midnight now counts for the right day.
+• Times stay steady when you are offline.
+
+ALSO NEW
+• Hayd Days, for sisters on their period. Streaks are held, prayer reminders stop and the garden does not decay.
+• Log a prayer you made up later.
+• New Challenges, Shop, History, Read and Settings pages.
+• A look back at your week, and new screens for streaks and perfect days.
+• Four more hadith.
 • Your garden is now part of your iPhone backup, so it can move to a new iPhone with you.
 
 JazakAllahu khairan for using Grow Pray. If something is not right, write to support@growpray.com.

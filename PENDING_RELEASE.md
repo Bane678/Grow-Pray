@@ -1,10 +1,12 @@
 # Release 1.0.1
 
-**Where it stands (2026-12-24):** build 32 was started this evening and goes to TestFlight
-by itself when it finishes. It holds everything in build 31 plus the garden decaying and
-coming back. Not yet submitted to the App Store. The app and website files are committed
-and pushed to GitHub on the branch `fix/prayer-record-reliability`. The new home page is
-live on growpray.com; the other website changes go live with the release.
+**Where it stands (2026-12-25):** build 33 was started this afternoon and goes to TestFlight
+by itself when it finishes. It holds everything in build 32 plus the ten new sounds, the
+garden's background sound on by default, Hayd Days, easier to read prayer times by day, and
+Fajr and Isha worked out from the sun's angle in more countries. Not yet submitted to the App
+Store. The app and website files are committed and pushed to GitHub on the branch
+`fix/prayer-record-reliability`. The new home page is live on growpray.com; the other website
+changes go live with the release.
 
 It must be a new build, not an over-the-air update, because the rating prompt
 needs a new native module.
@@ -67,7 +69,7 @@ spare iPhone, or be sure you are happy to lose the garden first.
 - [ ] Trees stay in the middle of their tile when they change.
 - [ ] A day after your last prayer: "Keep your garden green". Two days after: "Your garden is dying. Mark a prayer now to save it."
 - [ ] Hayd Days on: nothing decays and neither of those reminders arrives.
-- [ ] Before this goes live, the website and support page need new wording. They still say the garden recovers when you log your next prayer.
+- [x] The website and support page wording now matches how decay works (on this branch, live on release day).
 
 **Switching between tabs**
 
@@ -191,11 +193,11 @@ Not in 1.0.1: new trees, including three choices for the Ramadan tree, are finis
 ## 3. Submit in App Store Connect
 
 - [ ] Open Grow Pray, add a new iOS version, and call it **1.0.1**.
-- [ ] Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
-- [ ] Choose the new build (number 31 or higher; 30 has the old art and 29 has a paywall fault).
+- [ ] Set the name to **Grow Pray: Salah Tracker** and the subtitle to **Prayer Times & Living Garden** (App Information). Paste What's New, the promotional text and the description from `ASC_PASTE_SHEET.md`.
+- [ ] Choose build **33** (or a later one if a fix is needed).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
-- [ ] Optional: add new screenshots showing the new skies.
+- [ ] Replace the screenshots, which show the old art. They must be made from real iPhone screenshots of build 33.
 - [ ] Choose to release it **manually**, so the website can change at the same moment.
 - [ ] Submit for review.
 
