@@ -197,14 +197,14 @@ Not in 1.0.1: new trees, including three choices for the Ramadan tree, are finis
 - [ ] Choose build **33** (or a later one if a fix is needed).
 - [ ] Age rating, two new questions. Sharing real-world location with other people: **No**. Dating and relationships: **No**.
 - [ ] App Privacy: check the answers against the App Privacy part of `ASC_PASTE_SHEET.md`. It is a legal statement, so the account holder confirms it.
-- [ ] Replace the screenshots, which show the old art. They must be made from real iPhone screenshots of build 33.
+- [ ] Replace the screenshots, which show the old art. They must be made from real iPhone screenshots of build 33. Save them as 1.png (garden by day), 2.png (prayer just marked), 3.png (History), 4.png (a prayer running out), 6.png (Hayd Days), 7.png (Read) and 8.png (garden at night) in `Downloads\Grow Pray Store\iPhone screenshots 1.0.1`, then Claude runs `.impeccable/mocks/app-store/source/real.py`.
 - [ ] Choose to release it **manually**, so the website can change at the same moment.
 - [ ] Submit for review.
 
 ## 4. When Apple approves it
 
 - [ ] Release it.
-- [ ] Commit everything, merge this branch into `master` and push. The new painted home page has been live since 2026-12-24, but **without** four things version 1.0 doesn't have: Hayd Days, iPhone backup, the second reminder and "made up" prayers. `index.html` on this branch includes them, so **if Git reports a conflict in `index.html`, keep this branch's version**. The merge also updates the support page and the privacy policy. They describe Hayd Days, so not before release. Set the privacy policy's effective date to that day.
+- [ ] Commit everything, merge this branch into `master` and push. The new painted home page has been live since 2026-12-24, but **without** four things version 1.0 doesn't have: Hayd Days, iPhone backup, the second reminder and "made up" prayers. `index.html` on this branch includes them, so **if Git reports a conflict in `index.html`, keep this branch's version**. Rehearsed on 2026-12-25: that is the only conflict, and the result matches this branch exactly. The merge also updates the support page and the privacy policy. They describe Hayd Days, so not before release. Set the privacy policy's effective date to that day.
 - [ ] Open growpray.com on a phone and a computer. Tap Get the app: it opens Grow Pray in the App Store.
 - [ ] Posts `p07` and `p14` can go out. They were waiting for Hayd Days.
 
